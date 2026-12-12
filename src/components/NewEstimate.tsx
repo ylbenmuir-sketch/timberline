@@ -1,17 +1,18 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, EyeOff, Mic, Plus, Smartphone, Trash2, Trees, X } from "lucide-react";
-import { COMPANY, HAZARD_PRESETS, OVERHEAD_RATE, PIN_ACTION, PIN_WOOD, PROPERTIES, TODAY, hrs, mkCustomer, pct, pct0, usd, type HazardTag, type Lead, type LineItem, type PinAction, type PinWood, type YardPin } from "@/lib/data";
+import { BookOpen, Camera, Check, CloudCheck, Eye, GripVertical, ImagePlus, Lock, Maximize2, MapPin, Mic, MousePointer2, Pencil, Plus, Send, Trash2, Trees, Type, Undo2, X } from "lucide-react";
+import { COMPANY, HAZARD_PRESETS, OVERHEAD_RATE, PIN_ACTION, PIN_WOOD, PROPERTIES, TODAY, hrs, mkCustomer, pct, pct0, sitePhoto, usd, type HazardTag, type Lead, type LineItem, type PinAction, type PinWood, type YardPin } from "@/lib/data";
 import { DUMP_FEE, calcQuote, type QuoteState } from "@/lib/quote";
+import { FINANCE_MIN, FINANCE_MONTHS, monthlyPayment } from "@/lib/hub";
 import { useStore } from "@/lib/store";
 import { parseWalkthrough, spotOnPlan } from "@/lib/voice";
 import { historyFor } from "@/lib/insights";
 import { AddressAutocomplete, PhoneInput } from "./inputs";
 import { VoiceBar } from "./VoiceBar";
 import { PinBadge, PinInstruction, YardPlan } from "./YardPlan";
-import { Btn, EASE, Eyebrow, SPRING_SOFT, Scrim, Tabs, cx } from "./ui";
+import { Btn, CARD, Callout, EASE, Pill, SPRING_SOFT, Scrim, Tabs, cx } from "./ui";
 
 // ── Catalog ──────────────────────────────────────────────────
 
@@ -28,7 +29,7 @@ interface Row {
 }
 type Preset = Omit<Row, "id" | "hours" | "price"> & { hours: number; price: number };
 
-const QUICK_ADD: Preset[] = [
+export const QUICK_ADD: Preset[] = [
   { desc: "Large Tree Removal", hours: 5, price: 2400 },
   { desc: "Crown Raise / Prune", hours: 2.5, price: 950 },
   { desc: "Deadwood", hours: 1.5, price: 650 },
@@ -143,20 +144,40 @@ const num = (s: string) => {
 const HEALTHY = 0.2;
 const THIN = 0.12;
 const TONES = {
-  green: { bar: "bg-rail", label: "Healthy" },
-  amber: { bar: "bg-[#9A6400]", label: "Thin" },
-  red: { bar: "bg-over", label: "Underpriced" },
+  green: { text: "text-mint", label: "Healthy" },
+  amber: { text: "text-gold", label: "Thin" },
+  red: { text: "text-[#FF9C8F]", label: "Underpriced" },
 } as const;
 
-const FIELD = "h-9 w-full rounded-md bg-white px-2.5 text-[13px] text-ink outline-none ring-1 ring-line-strong transition placeholder:text-faint focus:ring-2 focus:ring-forest/45";
-const CHOICE = (on: boolean) => (on ? "bg-rail text-white ring-rail" : "bg-white text-ink ring-line-strong hover:bg-canvas");
+// ── Photo annotations ────────────────────────────────────────
+
+type Tool = "select" | "pin" | "draw" | "text";
+/** Positions are percentages of the photo, so marks hold their place at any size. */
+type Mark =
+  | { id: number; kind: "pin"; x: number; y: number; label: string }
+  | { id: number; kind: "text"; x: number; y: number; label: string }
+  | { id: number; kind: "stroke"; pts: [number, number][] };
+
+let markSeq = 0;
+/** A lead's photo opens with its tree already called out. */
+const leadMarks = (lead: Lead | undefined): Mark[] => (lead ? [{ id: ++markSeq, kind: "pin", x: 37, y: 41, label: /limb|storm|split|damag/i.test(`${lead.pin.title} ${lead.pin.note}`) ? "Damaged limb" : lead.pin.title }] : []);
+
+const TOOLS: { key: Tool; label: string; icon: typeof Mic }[] = [
+  { key: "select", label: "Select and move", icon: MousePointer2 },
+  { key: "pin", label: "Drop a numbered pin", icon: MapPin },
+  { key: "draw", label: "Draw on the photo", icon: Pencil },
+  { key: "text", label: "Add a text note", icon: Type },
+];
+
+const FIELD = "h-9 w-full rounded-lg bg-white px-2.5 text-[13px] text-ink outline-none ring-1 ring-line-strong transition placeholder:text-faint focus:ring-2 focus:ring-emerald/40";
+const CHOICE = (on: boolean) => (on ? "bg-tint text-emerald ring-emerald/40" : "bg-white text-ink ring-line-strong hover:bg-canvas");
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
   return (
     <section>
       <div className="mb-2 flex items-baseline gap-2.5">
-        <Eyebrow>{title}</Eyebrow>
-        {hint && <span className="text-xs text-faint">{hint}</span>}
+        <p className="whitespace-nowrap text-xs font-semibold text-ink">{title}</p>
+        {hint && <span className="truncate text-xs text-faint">{hint}</span>}
       </div>
       {children}
     </section>
@@ -166,7 +187,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 // ── Builder ──────────────────────────────────────────────────
 
 export function NewEstimate({ onClose }: { onClose: () => void }) {
-  const { sendQuote, toast, estimateSeed, quotedLeadIds, rules, leads } = useStore();
+  const { sendQuote, toast, estimateSeed, quotedLeadIds, rules, leads, quotes } = useStore();
 
   // Opened from the lead inbox it starts on that lead; from a client it starts on that client; otherwise on the newest open lead.
   const firstLead = estimateSeed?.leadId ? leads.find((l) => l.id === estimateSeed.leadId) : estimateSeed ? undefined : leads.find((l) => !quotedLeadIds.includes(l.id));
@@ -177,23 +198,40 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
   const [tiers, setTiers] = useState<Tier[]>(() => tiersFrom(rows));
   /** The option the homeowner has tapped on the proposal. The margin bar follows it. */
   const [tierPick, setTierPick] = useState<TierKey>("better");
-  const [tab, setTab] = useState<"scope" | "yard">("scope");
+  const [tab, setTab] = useState<"photo" | "yard">("photo");
   const [pins, setPins] = useState<DraftPin[]>(() => leadPins(firstLead, rows[0] ? `r${rows[0].id}` : null));
   const [selPin, setSelPin] = useState<number | null>(null);
   const [voiceOpen, setVoiceOpen] = useState(false);
   const [risks, setRisks] = useState<RiskKey[]>([]);
   const [offered, setOffered] = useState<UpsellKey[]>(["stump", "beds"]);
   const [ticked, setTicked] = useState<UpsellKey[]>([]);
-  const [preview, setPreview] = useState(true);
+  const [preview, setPreview] = useState(false);
+  const [marks, setMarks] = useState<Mark[]>(() => leadMarks(firstLead));
+  const [tool, setTool] = useState<Tool>("select");
+  const [editMark, setEditMark] = useState<number | null>(null);
+  const [upload, setUpload] = useState<string | null>(null);
+  const [notes, setNotes] = useState(firstLead?.request ?? "");
+  const [editNotes, setEditNotes] = useState(false);
+  const [book, setBook] = useState(false);
+  const [zoom, setZoom] = useState(false);
+  const photoRef = useRef<HTMLDivElement>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const drag = useRef<{ id: number; moved: boolean } | null>(null);
+  const drawing = useRef<number | null>(null);
   const [tried, setTried] = useState(false);
   /** Dollars already added from pricing nudges, so the margin being held stays the one the job started with. */
   const [bumped, setBumped] = useState(0);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (zoom) setZoom(false);
+      else if (preview) setPreview(false);
+      else onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, preview, zoom]);
 
   const lead = leads.find((l) => l.id === pick);
   const name = lead ? lead.customer.name : client.name.trim();
@@ -216,6 +254,10 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
     setSelPin(null);
     setRisks([]);
     setBumped(0);
+    setMarks(leadMarks(l));
+    setEditMark(null);
+    setUpload(null);
+    setNotes(l?.request ?? "");
   };
   const edit = (id: number, patch: Partial<Row>) => setRows((rs) => rs.map((r) => (r.id === id ? { ...r, ...patch } : r)));
   const editTier = (key: TierKey, patch: Partial<Tier>) => setTiers((ts) => ts.map((t) => (t.key === key ? { ...t, ...patch } : t)));
@@ -360,7 +402,6 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
     const id = ++pinSeq;
     setPins((ps) => [...ps.map((p) => (tiered && p.link !== null ? { ...p, link: rows[0] ? `r${rows[0].id}` : `r${added[0].id}` } : p)), { id, ...at, label: w.pin.label, action: w.pin.action, wood: w.pin.wood, link: `r${added[0].id}` }]);
     setSelPin(id);
-    setTab("scope");
     return [
       `${added.length} ${added.length === 1 ? "line" : "lines"} added`,
       ...w.risks.map((k) => `${RISKS.find((r) => r.key === k)!.label} on`),
@@ -378,62 +419,128 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  // ── Photo annotation ──
+
+  const at = (e: React.PointerEvent): [number, number] => {
+    const box = photoRef.current!.getBoundingClientRect();
+    const clamp = (n: number) => Math.round(Math.min(97, Math.max(3, n)) * 10) / 10;
+    return [clamp(((e.clientX - box.left) / box.width) * 100), clamp(((e.clientY - box.top) / box.height) * 100)];
+  };
+  const photoDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget && !(e.target as HTMLElement).dataset.canvas) return;
+    const [x, y] = at(e);
+    if (tool === "pin" || tool === "text") {
+      const id = ++markSeq;
+      setMarks((ms) => [...ms, { id, kind: tool, x, y, label: tool === "pin" ? "New callout" : "Note" }]);
+      setEditMark(id);
+      setTool("select");
+    } else if (tool === "draw") {
+      const id = ++markSeq;
+      drawing.current = id;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      setMarks((ms) => [...ms, { id, kind: "stroke", pts: [[x, y]] }]);
+    } else setEditMark(null);
+  };
+  const photoMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const id = drawing.current;
+    if (id === null) return;
+    const pt = at(e);
+    setMarks((ms) => ms.map((m) => (m.id === id && m.kind === "stroke" ? { ...m, pts: [...m.pts, pt] } : m)));
+  };
+  const markDown = (id: number) => (e: React.PointerEvent<HTMLElement>) => {
+    e.stopPropagation();
+    drag.current = { id, moved: false };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+  const markMove = (e: React.PointerEvent<HTMLElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    if (!d.moved && Math.abs(e.movementX) + Math.abs(e.movementY) < 2) return;
+    d.moved = true;
+    const [x, y] = at(e);
+    setMarks((ms) => ms.map((m) => (m.id === d.id && m.kind !== "stroke" ? { ...m, x, y } : m)));
+  };
+  const markUp = () => {
+    const d = drag.current;
+    drag.current = null;
+    if (d && !d.moved) setEditMark(d.id);
+  };
+  const relabel = (id: number, label: string) => setMarks((ms) => ms.map((m) => (m.id === id && m.kind !== "stroke" ? { ...m, label } : m)));
+  const callouts = marks.filter((m): m is Extract<Mark, { kind: "pin" }> => m.kind === "pin");
+  const photo = upload ?? lead?.photoUrl ?? sitePhoto(name, lead?.pin.kind);
+  const estNo = Math.max(1047, ...quotes.map((q) => Number(q.id.replace(/\D/g, "")) || 0)) + 1;
+  const jobCosts = m.crewCost + m.equipmentCost + m.dumpFee + m.subCost;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-5" role="dialog" aria-modal="true" aria-label="New estimate · live-margin quote builder">
+    <div className="fixed inset-0 z-50 flex p-4" role="dialog" aria-modal="true" aria-label="New estimate · visual estimate builder">
       <Scrim onClose={onClose} label="Close" />
       <motion.div
-        className="relative flex h-[min(760px,100%)] max-h-[90vh] w-full max-w-[1180px] flex-col overflow-hidden rounded-[10px] bg-white shadow-pop ring-1 ring-rail/10"
+        className="relative flex h-full w-full flex-col overflow-hidden rounded-xl bg-canvas shadow-pop ring-1 ring-rail/10"
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}
         transition={SPRING_SOFT}
       >
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line px-6">
-          <div className="flex items-baseline gap-3">
-            <h2 className="text-base font-semibold tracking-tight">New Estimate</h2>
-            <span className="text-[13px] text-muted">Live-Margin Quote Builder</span>
+        <header className="flex h-16 shrink-0 items-center justify-between gap-6 border-b border-line bg-white px-5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h2 className="truncate text-[17px] font-semibold tracking-tight text-ink">{name || "New estimate"}</h2>
+              <Pill tone="neutral">Draft</Pill>
+            </div>
+            <p className="num mt-0.5 truncate text-[13px] text-muted">{address || "Add the property address"} · Estimate #{estNo}</p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              aria-expanded={voiceOpen}
-              onClick={() => setVoiceOpen((v) => !v)}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium ring-1 transition-colors", CHOICE(voiceOpen))}
-            >
-              <Mic className="size-3.5" />Voice-to-Quote
-            </button>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={preview}
-              onClick={() => setPreview((v) => !v)}
-              className={cx("inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[13px] font-medium ring-1 transition-colors", CHOICE(preview))}
-            >
-              <Smartphone className="size-3.5" />Homeowner Preview
-            </button>
-            <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 grid size-8 place-items-center rounded-md text-muted transition hover:bg-warm hover:text-ink"><X className="size-4" /></button>
+          <div className="flex shrink-0 items-center gap-2">
+            <p className="mr-1 text-xs font-medium text-over" role="alert">{tried ? missing : ""}</p>
+            <span className="mr-2 inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-muted"><CloudCheck className="size-4 text-emerald" />Draft saved</span>
+            <Btn type="button" size="md" aria-expanded={preview} onClick={() => setPreview((v) => !v)}><Eye className="size-4" />Preview</Btn>
+            <Btn type="button" variant="primary" size="md" onClick={save}><Send className="size-4" />Send estimate</Btn>
+            <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 ml-1 grid size-9 place-items-center rounded-lg text-muted transition hover:bg-pill hover:text-ink"><X className="size-[18px]" /></button>
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1">
-          {/* Left: the builder */}
-          <div className="flex min-w-0 flex-1 flex-col">
-            <AnimatePresence initial={false}>
-              {voiceOpen && (
-                <motion.div key="voice" className="shrink-0 overflow-hidden" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}>
-                  <VoiceBar onApply={applyVoice} onClose={() => setVoiceOpen(false)} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <div className="flex shrink-0 items-center justify-between gap-3 px-6 pt-4">
-              <Tabs<"scope" | "yard"> label="Estimate sections" value={tab} onChange={setTab} items={[{ key: "scope", label: "Scope & Pricing" }, { key: "yard", label: `Yard Pins (${pins.length})` }]} />
-              <Tabs<Mode> label="Pricing mode" value={mode} onChange={setMode} items={[{ key: "standard", label: "Standard" }, { key: "tiers", label: "Good / Better / Best" }]} />
-            </div>
-            {tab === "yard" ? (
-              <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-4">
+        <div className="flex min-h-0 flex-1 gap-4 p-4">
+          {/* Left: the site, photographed and marked up */}
+          <div className="thin-scroll flex min-h-0 w-[58%] shrink-0 flex-col gap-4 overflow-y-auto pr-0.5">
+            <section className={cx(CARD, "shrink-0")} aria-label="Site photos">
+              <div className="flex h-[52px] items-center justify-between gap-3 px-4">
+                <div className="flex min-w-0 items-baseline gap-2.5">
+                  <h3 className="whitespace-nowrap text-[15px] font-semibold tracking-tight">Site photos</h3>
+                  <span className="num whitespace-nowrap text-xs text-muted">1 of 1</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Tabs<"photo" | "yard"> label="Site view" value={tab} onChange={setTab} items={[{ key: "photo", label: "Photo" }, { key: "yard", label: `Yard map (${pins.length} ${pins.length === 1 ? "pin" : "pins"})` }]} />
+                  <button type="button" aria-expanded={voiceOpen} onClick={() => setVoiceOpen((v) => !v)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium ring-1 transition-colors", CHOICE(voiceOpen))}>
+                    <Mic className="size-3.5" />Voice-to-Quote
+                  </button>
+                  <Btn type="button" onClick={() => fileRef.current?.click()}><ImagePlus className="size-3.5" />Add photo</Btn>
+                  <input
+                    ref={fileRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    aria-label="Add a site photo"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      setUpload(URL.createObjectURL(f));
+                      setTab("photo");
+                      e.target.value = "";
+                    }}
+                  />
+                </div>
+              </div>
+              <AnimatePresence initial={false}>
+                {voiceOpen && (
+                  <motion.div key="voice" className="overflow-hidden border-t border-line" initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2, ease: EASE }}>
+                    <VoiceBar onApply={applyVoice} onClose={() => setVoiceOpen(false)} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              <div className={cx("px-4 pb-4", voiceOpen && "pt-4")}>
+                {tab === "yard" ? (
                 <div className="grid grid-cols-[minmax(0,1fr)_268px] items-start gap-4">
                   <div>
-                    <div className="overflow-hidden rounded-[10px] border border-line">
+                    <div className="overflow-hidden rounded-lg border border-line">
                       <YardPlan property={property} pins={planPins} selected={selPin} onSelect={(k) => setSelPin(k as number)} onDrop={dropPin} label={`Site plan, ${address || "new property"}. Click to drop a tree pin.`} />
                     </div>
                     <p className="num mt-2 truncate text-xs text-muted">
@@ -441,7 +548,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                     </p>
                   </div>
                   <div className="min-w-0">
-                    <Eyebrow>Tree Pins</Eyebrow>
+                    <p className="text-xs font-semibold text-ink">Tree pins</p>
                     {pins.length === 0 && <p className="mt-2 text-[13px] leading-snug text-muted">No pins yet. Click the plan to mark the first tree.</p>}
                     <ul className="mt-2 space-y-1">
                       {pins.map((p, i) => (
@@ -476,7 +583,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                                     "h-8 whitespace-nowrap rounded-md text-xs font-semibold ring-1 transition-colors",
                                     !on && "bg-white text-ink ring-line-strong hover:bg-canvas",
                                     on && a === "remove" && "bg-orange text-white ring-orange",
-                                    on && a === "prune" && "bg-forest text-white ring-forest",
+                                    on && a === "prune" && "bg-emerald text-white ring-emerald",
                                     on && a === "keep" && "bg-danger-tint text-over ring-over",
                                   )}
                                 >
@@ -510,9 +617,133 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                     )}
                   </div>
                 </div>
+                ) : (
+                  <div
+                    ref={photoRef}
+                    data-testid="site-photo"
+                    role="img"
+                    aria-label={`Site photo${name ? `, ${name}` : ""}. ${callouts.length} ${callouts.length === 1 ? "callout" : "callouts"}.`}
+                    onPointerDown={photoDown}
+                    onPointerMove={photoMove}
+                    onPointerUp={() => { drawing.current = null; }}
+                    className={cx("relative aspect-[5/3] w-full touch-none select-none overflow-hidden rounded-lg bg-pill bg-cover bg-center", tool === "select" ? "cursor-default" : "cursor-crosshair")}
+                    style={{ backgroundImage: `url(${photo})` }}
+                  >
+                    <svg aria-hidden viewBox="0 0 100 100" preserveAspectRatio="none" className="pointer-events-none absolute inset-0 size-full">
+                      {marks.map((k) => k.kind === "stroke" && <polyline key={k.id} points={k.pts.map((pt) => pt.join(",")).join(" ")} fill="none" stroke="#E07A2E" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />)}
+                    </svg>
+                    <span className="pointer-events-none absolute left-3 top-3 inline-flex h-6 items-center gap-1.5 rounded-full bg-rail/75 px-2.5 text-xs font-medium text-white backdrop-blur-sm"><Camera className="size-3" />{upload ? "Uploaded photo" : "Client photo"}</span>
+                    <button type="button" aria-label="Expand photo" onClick={() => setZoom(true)} className="absolute right-3 top-3 grid size-8 place-items-center rounded-lg bg-white/95 text-ink shadow-card transition hover:bg-white"><Maximize2 className="size-4" /></button>
+
+                    {marks.map((k) => {
+                      if (k.kind === "stroke") return null;
+                      const n = callouts.findIndex((c) => c.id === k.id) + 1;
+                      const editing = editMark === k.id;
+                      const flip = k.x > 62;
+                      return (
+                        <div
+                          key={k.id}
+                          data-testid={k.kind === "pin" ? "callout" : "photo-note"}
+                          onPointerDown={markDown(k.id)}
+                          onPointerMove={markMove}
+                          onPointerUp={markUp}
+                          className={cx("absolute flex -translate-y-1/2 cursor-grab items-center active:cursor-grabbing", flip ? "-translate-x-full flex-row-reverse" : "", k.kind === "pin" && (flip ? "ml-3.5" : "-ml-3.5"))}
+                          style={{ left: `${k.x}%`, top: `${k.y}%` }}
+                        >
+                          {k.kind === "pin" && <span className="num grid size-7 shrink-0 place-items-center rounded-full bg-[#E07A2E] text-[13px] font-bold text-white shadow-lift ring-2 ring-white">{n}</span>}
+                          {k.kind === "pin" && <span aria-hidden className="h-0.5 w-5 shrink-0 bg-white shadow-card" />}
+                          <span className={cx("num flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md bg-white px-2 text-[13px] font-semibold text-ink shadow-lift", editing && "ring-2 ring-[#E07A2E]")}>
+                            {editing ? (
+                              <>
+                                <input
+                                  autoFocus
+                                  aria-label={k.kind === "pin" ? `Callout ${n} label` : "Note text"}
+                                  value={k.label}
+                                  size={Math.max(8, k.label.length)}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onChange={(e) => relabel(k.id, e.target.value)}
+                                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") { e.stopPropagation(); setEditMark(null); } }}
+                                  className="h-full min-w-0 bg-transparent font-semibold outline-none"
+                                />
+                                <button type="button" aria-label="Remove from photo" onPointerDown={(e) => e.stopPropagation()} onClick={() => { setMarks((ms) => ms.filter((x) => x.id !== k.id)); setEditMark(null); }} className="-mr-1 grid size-5 place-items-center rounded text-faint hover:bg-pill hover:text-over"><Trash2 className="size-3" /></button>
+                              </>
+                            ) : (
+                              <span>{k.label.trim() || (k.kind === "pin" ? "Callout" : "Note")}</span>
+                            )}
+                          </span>
+                        </div>
+                      );
+                    })}
+
+                    <div role="toolbar" aria-label="Annotation tools" onPointerDown={(e) => e.stopPropagation()} className="absolute bottom-3 left-1/2 flex -translate-x-1/2 items-center gap-0.5 rounded-xl bg-white p-1 shadow-pop ring-1 ring-rail/10">
+                      {TOOLS.map((t) => (
+                        <button key={t.key} type="button" aria-label={t.label} title={t.label} aria-pressed={tool === t.key} onClick={() => { setTool(t.key); setEditMark(null); }} className={cx("grid size-8 place-items-center rounded-lg transition-colors", tool === t.key ? "bg-tint text-emerald" : "text-muted hover:bg-pill hover:text-ink")}>
+                          <t.icon className="size-4" />
+                        </button>
+                      ))}
+                      <span aria-hidden className="mx-1 h-5 w-px bg-line" />
+                      <button type="button" aria-label="Undo last mark" title="Undo" disabled={marks.length === 0} onClick={() => { setMarks((ms) => ms.slice(0, -1)); setEditMark(null); }} className="grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-pill hover:text-ink disabled:opacity-35"><Undo2 className="size-4" /></button>
+                    </div>
+                  </div>
+                )}
+                {tab === "photo" && (
+                  <p className="mt-2 truncate text-xs text-muted">
+                    {tool === "pin" ? "Click the photo to drop a numbered callout." : tool === "draw" ? "Drag on the photo to draw." : tool === "text" ? "Click the photo to place a note." : "Drag a callout to move it. Click it to rename."}
+                  </p>
+                )}
               </div>
-            ) : (
-            <div className="thin-scroll min-h-0 flex-1 space-y-5 overflow-y-auto px-6 pb-6 pt-4">
+            </section>
+
+            <section className={cx(CARD, "shrink-0 p-4")} aria-label="Site notes">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-[15px] font-semibold tracking-tight">Site notes</h3>
+                <button type="button" aria-expanded={editNotes} onClick={() => setEditNotes((v) => !v)} className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-emerald transition hover:bg-tint"><Pencil className="size-3.5" />{editNotes ? "Done" : "Edit notes"}</button>
+              </div>
+              {editNotes ? (
+                <textarea autoFocus aria-label="Site notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="What you saw on the walk: access, targets, what the homeowner asked for." className="mt-2 block w-full resize-none rounded-lg bg-white px-3 py-2 text-[13px] leading-relaxed text-ink outline-none ring-1 ring-line-strong transition placeholder:text-faint focus:ring-2 focus:ring-emerald/40" />
+              ) : (
+                <p className={cx("mt-1.5 text-[13px] leading-relaxed", notes.trim() ? "text-ink" : "text-faint")}>{notes.trim() || "No notes yet. Add what you saw on the walk."}</p>
+              )}
+              <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="Site access and risk">
+                {RISKS.map((r) => {
+                  const on = risks.includes(r.key);
+                  return (
+                    <button key={r.key} type="button" aria-pressed={on} aria-label={`${r.label} (${r.effect})`} onClick={() => toggle(setRisks, r.key)} className={cx("num inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] ring-1 transition-colors", CHOICE(on))}>
+                      {on && <Check className="size-3.5" strokeWidth={3} />}
+                      <span className="font-medium">{r.short}</span>
+                      <span className={on ? "text-emerald/75" : "text-muted"}>{r.effect}</span>
+                      {r.key === "gate" && rules.includes("gate") && <span className="rounded-full bg-pill px-1.5 text-[11px] font-medium text-muted">Rule 1</span>}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="mt-2 text-xs text-faint">Each tag reprices crew hours or cost in the internal costs card.</p>
+            </section>
+          </div>
+
+          {/* Right: what it costs and what it earns */}
+          <section className={cx(CARD, "thin-scroll min-h-0 min-w-0 flex-1 overflow-y-auto")} aria-label="Scope and pricing">
+            <div className="relative flex h-[52px] items-center justify-between gap-3 px-4">
+              <h3 className="text-[15px] font-semibold tracking-tight">Scope &amp; pricing</h3>
+              <Btn type="button" aria-expanded={book} onClick={() => setBook((v) => !v)}><BookOpen className="size-3.5" />Price book</Btn>
+              {book && (
+                <div className="absolute right-4 top-[46px] z-20 w-[300px] overflow-hidden rounded-xl bg-white p-1 shadow-pop ring-1 ring-rail/10" role="menu" aria-label="Price book">
+                  {QUICK_ADD.map((q) => (
+                    <button
+                      key={q.desc}
+                      type="button"
+                      role="menuitem"
+                      onClick={() => { if (tiered) setMode("standard"); setRows((rs) => [...rs, ...toRows([q])]); setBook(false); }}
+                      className="num flex h-9 w-full items-center justify-between gap-3 rounded-lg px-2.5 text-left text-[13px] transition-colors hover:bg-canvas"
+                    >
+                      <span className="flex min-w-0 items-center gap-2"><Plus className="size-3.5 shrink-0 text-emerald" strokeWidth={2.5} /><span className="truncate font-medium">{q.desc}</span></span>
+                      <span className="shrink-0 text-muted">{hrs(q.hours)} · {usd(q.price)}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="space-y-5 px-4 pb-4">
               <Section title="Client" hint="Pick an open lead or start a new client">
                 <div className="flex flex-wrap gap-1.5">
                   {leads.map((l) => {
@@ -525,13 +756,13 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                         aria-pressed={pick === l.id}
                         onClick={() => choose(l.id)}
                         title={quoted ? "Already quoted" : l.pin.title}
-                        className={cx("h-8 whitespace-nowrap rounded-md px-3 text-[13px] font-medium ring-1 transition-colors disabled:opacity-40", CHOICE(pick === l.id))}
+                        className={cx("h-8 whitespace-nowrap rounded-full px-3 text-[13px] font-medium ring-1 transition-colors disabled:opacity-40", CHOICE(pick === l.id))}
                       >
                         {l.customer.name}
                       </button>
                     );
                   })}
-                  <button type="button" aria-pressed={pick === "new"} onClick={() => choose("new")} className={cx("inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-md px-3 text-[13px] font-medium ring-1 transition-colors", CHOICE(pick === "new"))}>
+                  <button type="button" aria-pressed={pick === "new"} onClick={() => choose("new")} className={cx("inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[13px] font-medium ring-1 transition-colors", CHOICE(pick === "new"))}>
                     <Plus className="size-3.5" strokeWidth={2.5} />New client
                   </button>
                 </div>
@@ -540,115 +771,87 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                     <span className="text-ink">{lead.customer.address}</span> · {lead.customer.phone} · {lead.source} · {lead.received}
                   </p>
                 ) : (
-                  <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_140px_minmax(0,1.25fr)] gap-2">
+                  <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_132px] gap-2">
                     <input aria-label="Client name" value={client.name} onChange={(e) => setClient((c) => ({ ...c, name: e.target.value }))} placeholder="Homeowner or business name" className={cx(FIELD, tried && !name && "!ring-2 !ring-conflict/60")} />
                     <PhoneInput aria-label="Client phone" value={client.phone} onChange={(v) => setClient((c) => ({ ...c, phone: v }))} className={FIELD} />
-                    <AddressAutocomplete aria-label="Property address" value={client.address} onChange={(v) => setClient((c) => ({ ...c, address: v }))} placeholder="Street address, Maryville" className={cx(FIELD, tried && !address && "!ring-2 !ring-conflict/60")} />
+                    <div className="col-span-2"><AddressAutocomplete aria-label="Property address" value={client.address} onChange={(v) => setClient((c) => ({ ...c, address: v }))} placeholder="Street address, Maryville" className={cx(FIELD, tried && !address && "!ring-2 !ring-conflict/60")} /></div>
                   </div>
                 )}
               </Section>
 
-              {tiered ? (
-                <Section title="Good / Better / Best" hint="Three options on one proposal · the margin bar follows the one selected">
+              <section>
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-ink">{tiered ? "Options" : "Line items"}</p>
+                  <Tabs<Mode> label="Pricing mode" value={mode} onChange={setMode} items={[{ key: "standard", label: "Standard" }, { key: "tiers", label: "Good / Better / Best" }]} />
+                </div>
+                {tiered ? (
                   <div className="grid grid-cols-3 gap-2">
                     {tiers.map((t) => {
                       const on = t.key === tier.key;
                       const tm = calc.tierMath.find((x) => x.key === t.key)!.m;
                       return (
-                        <div key={t.key} data-tier={t.key} className={cx("min-w-0 rounded-[10px] border bg-white p-2.5 transition-colors", on ? "border-forest" : "border-line")}>
+                        <div key={t.key} data-tier={t.key} className={cx("min-w-0 rounded-lg border bg-white p-2 transition-colors", on ? "border-emerald" : "border-line")}>
                           <div className="flex h-6 items-center justify-between gap-2">
-                            <button type="button" aria-pressed={on} aria-label={`Show ${t.grade} on the margin bar and proposal`} onClick={() => setTierPick(t.key)} className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-                              <span className={cx("grid size-3.5 place-items-center rounded-full ring-1", on ? "bg-forest ring-forest" : "ring-line-strong")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
+                            <button type="button" aria-pressed={on} aria-label={`Show ${t.grade} on the margin bar and proposal`} onClick={() => setTierPick(t.key)} className="flex items-center gap-1.5 text-xs font-semibold text-ink">
+                              <span className={cx("grid size-3.5 place-items-center rounded-full ring-1", on ? "bg-emerald ring-emerald" : "ring-line-strong")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
                               {t.grade}
                             </button>
-                            {t.key === "better" && <span className="rounded-[3px] bg-orange px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.05em] text-white">Recommended</span>}
+                            {t.key === "better" && <span className="rounded-full bg-tint px-1.5 py-0.5 text-[10.5px] font-semibold text-emerald">Popular</span>}
                           </div>
                           <input aria-label={`${t.grade} option name`} value={t.name} onChange={(e) => editTier(t.key, { name: e.target.value })} className={cx(FIELD, "mt-2 font-semibold")} />
-                          <textarea aria-label={`${t.grade} scope`} value={t.scope} onChange={(e) => editTier(t.key, { scope: e.target.value })} rows={3} className="mt-1.5 block w-full resize-none rounded-md bg-white px-2.5 py-1.5 text-xs leading-snug text-ink outline-none ring-1 ring-line-strong transition focus:ring-2 focus:ring-forest/45" />
-                          <div className="mt-1.5 grid grid-cols-[72px_minmax(0,1fr)] gap-1.5">
-                            <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-forest/45")}>
+                          <textarea aria-label={`${t.grade} scope`} value={t.scope} onChange={(e) => editTier(t.key, { scope: e.target.value })} rows={3} className="mt-1.5 block w-full resize-none rounded-md bg-white px-2.5 py-1.5 text-xs leading-snug text-ink outline-none ring-1 ring-line-strong transition focus:ring-2 focus:ring-emerald/40" />
+                          <div className="mt-1.5 grid grid-cols-[58px_minmax(0,1fr)] gap-1.5">
+                            <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-emerald/40")}>
                               <input aria-label={`Crew hours, ${t.grade}`} value={t.hours} onChange={(e) => editTier(t.key, { hours: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right outline-none" />
                               <span className="text-faint">h</span>
                             </label>
-                            <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-forest/45")}>
+                            <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-emerald/40")}>
                               <span className="text-faint">$</span>
                               <input aria-label={`Price, ${t.grade}`} value={t.price} onChange={(e) => editTier(t.key, { price: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right font-medium outline-none" />
                             </label>
                           </div>
                           <p className="num mt-2 flex items-baseline justify-between gap-2 whitespace-nowrap text-xs">
-                            <span className="text-faint">Owner only</span>
-                            <span className={cx("font-semibold", tm.margin >= HEALTHY ? "text-leaf" : tm.margin >= THIN ? "text-amber-ink" : "text-over")}>{usd(tm.net)} · {pct(tm.margin)} net</span>
+                            <Lock className="size-3 shrink-0 self-center text-faint" aria-label="Owner only" />
+                            <span className={cx("font-semibold", tm.margin >= HEALTHY ? "text-leaf" : tm.margin >= THIN ? "text-amber-ink" : "text-over")}>{usd(tm.net)} · {pct0(tm.margin)}</span>
                           </p>
                         </div>
                       );
                     })}
                   </div>
-                </Section>
-              ) : (
-              <Section title="Line Items" hint="Hours and price are editable">
-                <div className="space-y-1.5">
-                  {rows.map((r) => (
-                    <div key={r.id} className="grid grid-cols-[minmax(0,1fr)_84px_108px_28px] items-center gap-2">
-                      <input aria-label="Scope" value={r.desc} onChange={(e) => edit(r.id, { desc: e.target.value })} placeholder="Scope of work" className={FIELD} />
-                      <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-forest/45")}>
-                        <input aria-label={`Crew hours, ${r.desc}`} value={r.hours} onChange={(e) => edit(r.id, { hours: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right outline-none" />
-                        <span className="text-faint">h</span>
-                      </label>
-                      <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-forest/45")}>
-                        <span className="text-faint">$</span>
-                        <input aria-label={`Price, ${r.desc}`} value={r.price} onChange={(e) => edit(r.id, { price: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right font-medium outline-none" />
-                      </label>
-                      <button type="button" aria-label={`Remove ${r.desc}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} className="grid size-7 place-items-center rounded-md text-faint transition hover:bg-warm hover:text-ink"><X className="size-3.5" /></button>
+                ) : (
+                  <>
+                    <div className="space-y-1.5">
+                      {rows.map((r) => (
+                        <div key={r.id} className="grid grid-cols-[14px_minmax(0,1fr)_68px_92px_24px] items-center gap-1.5">
+                          <GripVertical aria-hidden className="size-3.5 text-faint" />
+                          <input aria-label="Scope" value={r.desc} onChange={(e) => edit(r.id, { desc: e.target.value })} placeholder="Scope of work" className={FIELD} />
+                          <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-emerald/40")}>
+                            <input aria-label={`Crew hours, ${r.desc}`} value={r.hours} onChange={(e) => edit(r.id, { hours: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right outline-none" />
+                            <span className="text-faint">h</span>
+                          </label>
+                          <label className={cx(FIELD, "flex items-center gap-1 focus-within:ring-2 focus-within:ring-emerald/40")}>
+                            <span className="text-faint">$</span>
+                            <input aria-label={`Price, ${r.desc}`} value={r.price} onChange={(e) => edit(r.id, { price: e.target.value })} inputMode="decimal" className="num h-full w-full min-w-0 bg-transparent text-right font-medium outline-none" />
+                          </label>
+                          <button type="button" aria-label={`Remove ${r.desc}`} onClick={() => setRows((rs) => rs.filter((x) => x.id !== r.id))} className="grid size-6 place-items-center rounded-md text-faint transition hover:bg-pill hover:text-ink"><X className="size-3.5" /></button>
+                        </div>
+                      ))}
+                      {rows.length === 0 && <p className="py-1.5 text-[13px] text-muted">No scope yet. Add a line below.</p>}
                     </div>
-                  ))}
-                  {rows.length === 0 && <p className="py-1.5 text-[13px] text-muted">No scope yet. Add a line below.</p>}
-                </div>
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-                  {QUICK_ADD.map((q) => (
-                    <button
-                      key={q.desc}
-                      type="button"
-                      onClick={() => setRows((rs) => [...rs, ...toRows([q])])}
-                      className="inline-flex h-7 items-center gap-1 whitespace-nowrap rounded-md px-2 text-xs font-medium text-muted ring-1 ring-line transition-colors hover:bg-canvas hover:text-ink"
-                    >
-                      <Plus className="size-3" strokeWidth={2.5} />{q.desc}
+                    <button type="button" onClick={() => setRows((rs) => [...rs, ...toRows([{ desc: "", hours: 0, price: 0 }]).map((r) => ({ ...r, hours: "", price: "" }))])} className="mt-2 inline-flex h-7 items-center gap-1.5 rounded-md px-1.5 text-[13px] font-medium text-emerald transition hover:bg-tint">
+                      <Plus className="size-3.5" strokeWidth={2.5} />Add line item
                     </button>
-                  ))}
-                </div>
-              </Section>
-              )}
+                  </>
+                )}
+              </section>
 
-              <Section title="Site Access & Risk" hint="One click reprices hours and cost">
-                <div className="grid grid-cols-4 gap-2">
-                  {RISKS.map((r) => {
-                    const on = risks.includes(r.key);
-                    return (
-                      <button key={r.key} type="button" aria-pressed={on} aria-label={`${r.label} (${r.effect})`} onClick={() => toggle(setRisks, r.key)} className={cx("rounded-md px-3 py-2 text-left ring-1 transition-colors", CHOICE(on))}>
-                        <span className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[13px] font-semibold leading-tight">{r.label}</span>
-                          {r.key === "gate" && rules.includes("gate") && <span className={cx("shrink-0 text-[10.5px] font-medium uppercase tracking-[0.05em]", on ? "text-sage" : "text-faint")}>Rule 1</span>}
-                        </span>
-                        <span className={cx("num mt-1 block whitespace-nowrap text-xs leading-tight", on ? "text-sage" : "text-muted")}>{r.effect}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </Section>
-
-              <Section title="Optional Homeowner Add-Ons" hint="Offered as upsells on the proposal">
-                <div className="flex flex-wrap gap-2">
+              <Section title="Optional add-ons" hint="Offered on the proposal">
+                <div className="flex flex-wrap gap-1.5">
                   {UPSELLS.map((u) => {
                     const on = offered.includes(u.key);
                     return (
-                      <button
-                        key={u.key}
-                        type="button"
-                        aria-pressed={on}
-                        aria-label={`${u.label} (+${usd(u.price)})`}
-                        onClick={() => toggle(setOffered, u.key)}
-                        className={cx("num inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-md px-3 text-[13px] ring-1 transition-colors", on ? "bg-forest/[0.07] text-ink ring-forest/40" : "bg-white text-muted ring-line-strong hover:bg-canvas")}
-                      >
-                        <span className={cx("grid size-3.5 place-items-center rounded-[3px] ring-1", on ? "bg-forest text-white ring-forest" : "ring-line-strong")}>{on && <Check className="size-2.5" strokeWidth={3.5} />}</span>
+                      <button key={u.key} type="button" aria-pressed={on} aria-label={`${u.label} (+${usd(u.price)})`} onClick={() => toggle(setOffered, u.key)} className={cx("num inline-flex h-8 items-center gap-2 whitespace-nowrap rounded-full px-3 text-[13px] ring-1 transition-colors", on ? "bg-tint text-ink ring-emerald/40" : "bg-white text-muted ring-line-strong hover:bg-canvas")}>
+                        <span className={cx("grid size-3.5 place-items-center rounded-[4px] ring-1", on ? "bg-emerald text-white ring-emerald" : "ring-line-strong")}>{on && <Check className="size-2.5" strokeWidth={3.5} />}</span>
                         <span className="font-medium">{u.label}</span>
                         <span className={on ? "text-muted" : "text-faint"}>+{usd(u.price)}</span>
                       </button>
@@ -656,69 +859,81 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                   })}
                 </div>
               </Section>
-            </div>
-            )}
 
-            {/* Private live margin bar: two rows, always pinned */}
-            <div
-              className={cx("shrink-0 px-6 py-2 text-white transition-colors duration-200", TONES[tone].bar)}
-              role="status"
-              aria-label="Live margin, owner only"
-              data-health={tone}
-              title={`Crew labor ${usd(m.crewCost)} · Iron${m.dumpFee ? " & dump" : ""} ${usd(m.equipmentCost + m.dumpFee)} (${m.equipment.map((e) => e.name).join(", ") || "hand tools"}, hourly rates) · Subs ${usd(m.subCost)} · ${pct0(OVERHEAD_RATE)} overhead ${usd(m.overhead)}`}
-            >
-              <div className="num flex h-6 items-center gap-3 whitespace-nowrap">
-                <span className="inline-flex shrink-0 items-center gap-1 rounded-[3px] bg-white/15 px-1.5 py-0.5 text-[10.5px] font-semibold uppercase tracking-[0.05em]"><EyeOff className="size-3" />Owner Only{tiered ? ` · ${tier.grade}` : ""}</span>
-                <p className="flex min-w-0 flex-1 items-baseline gap-2 truncate text-[13px]">
-                  <span className="text-[17px] font-semibold leading-none tracking-tight">{usd(m.total)}</span>
-                  <span className="text-white/65">Total</span>
-                  <span className="text-white/40">·</span>
-                  <span className="font-medium">{hrs(Math.round(m.hours * 10) / 10)}</span>
-                  {calc.extraHrs > 0 && <span className="text-white/65">+{calc.extraHrs.toFixed(1)}h risk</span>}
-                  <span className="text-white/40">·</span>
-                  <span className="font-semibold">{usd(m.net)} · {pct(m.margin)} net</span>
-                  <span className="text-white/40">·</span>
-                  <span className="font-medium">{m.hours > 0 ? usd(m.net / m.hours) : "$0"}/hr</span>
-                </p>
-                <span className="shrink-0 text-[11px] font-semibold uppercase tracking-[0.07em]">{m.total > 0 ? TONES[tone].label : "No scope"}</span>
+              <div className="flex items-end justify-between gap-4 border-t border-line pt-4">
+                <div className="min-w-0">
+                  <p className="text-[13px] font-semibold text-ink">Estimate total{tiered ? ` · ${tier.grade}` : ""}</p>
+                  <p className="num mt-0.5 truncate text-xs text-muted">{hrs(Math.round(m.hours * 10) / 10)} crew time{calc.extraHrs > 0 ? ` · +${calc.extraHrs.toFixed(1)}h site risk` : ""}</p>
+                </div>
+                <p className="num text-[28px] font-semibold leading-none tracking-tight text-ink">{usd(m.total)}</p>
               </div>
-              <div className="num mt-1.5 flex h-[25px] items-center justify-between gap-4 whitespace-nowrap border-t border-white/15 pt-1.5 text-[13px]">
-                {lift ? (
-                  <p className="shrink-0" data-testid="upsell-lift" title={`With add-ons: ${usd(lift.total)} · ${pct(lift.margin)} net`}>
-                    <span className="font-semibold">With add-ons: {lift.profit >= 0 ? "+" : "−"}{usd(Math.abs(lift.profit))} net</span>
-                    {!(calc.cited && need > 0) && <span className="text-white/65"> · {usd(lift.total)} at {pct(lift.margin)}{calc.cited ? "" : lift.selected ? ` · ${lift.count} ticked` : ` · if all ${lift.count} taken`}</span>}
+
+              <Callout label="Internal costs, owner only" className="p-4">
+                <div role="status" aria-label="Live margin, owner only" data-health={tone}>
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-sage"><Lock className="size-3.5" />Internal costs</span>
+                    <span className="text-[11px] text-white/55">Owner only · never on the proposal</span>
+                  </div>
+                  <p className="num mt-2.5 flex items-baseline gap-2.5 whitespace-nowrap">
+                    <span className="text-[30px] font-semibold leading-none tracking-tight">{usd(m.net)}</span>
+                    <span className={cx("text-[15px] font-semibold", m.total > 0 ? TONES[tone].text : "text-white/55")}>{m.total > 0 ? `${pct0(m.margin)} net margin` : "No scope"}</span>
+                    <span className="ml-auto text-xs text-white/60">{m.hours > 0 ? usd(m.net / m.hours) : "$0"}/hr net</span>
                   </p>
-                ) : (
-                  <p className="shrink-0 text-white/65">No add-ons offered</p>
-                )}
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <span className={cx("min-w-0 truncate", need > 0 ? "font-medium" : "text-white/65")} aria-live="polite" title={calc.nudge} data-testid="margin-nudge">{calc.nudge}</span>
-                  {need > 0 && (
-                    <button type="button" onClick={applyNudge} className="h-[22px] shrink-0 rounded-md bg-white px-2 text-xs font-semibold text-ink transition hover:bg-canvas active:scale-[0.97]">
-                      Apply +{usd(need)}
-                    </button>
-                  )}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right: what the homeowner receives */}
-          {preview && (
-            <aside className="flex w-[380px] shrink-0 flex-col items-center border-l border-line bg-canvas px-6 py-5" aria-label="Homeowner proposal preview">
-              <Eyebrow>Homeowner Proposal Preview</Eyebrow>
-              <div className="mt-3 flex min-h-0 w-[296px] flex-1 flex-col overflow-hidden rounded-[26px] border-[5px] border-ink bg-white">
-                <div className="flex shrink-0 items-center gap-2 bg-rail px-4 py-3 text-white">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-white/10 text-sage"><Trees className="size-3.5" /></span>
-                  <div className="min-w-0 leading-tight">
-                    <p className="truncate text-[13px] font-semibold">{COMPANY.name}</p>
-                    <p className="text-[11px] text-sage">{COMPANY.town}</p>
+                  <div aria-hidden className="mt-3 flex h-2 gap-0.5 overflow-hidden rounded-full">
+                    <span className="rounded-full bg-white/35" style={{ flexGrow: Math.max(jobCosts, 1) }} />
+                    <span className="rounded-full bg-white/15" style={{ flexGrow: Math.max(m.overhead, 1) }} />
+                    <span className="rounded-full bg-mint" style={{ flexGrow: Math.max(m.net, 1) }} />
+                  </div>
+                  <dl className="num mt-3 grid grid-cols-3 gap-3 text-[13px]" title={`Crew labor ${usd(m.crewCost)} · Iron${m.dumpFee ? " & dump" : ""} ${usd(m.equipmentCost + m.dumpFee)} (${m.equipment.map((e) => e.name).join(", ") || "hand tools"}, hourly rates) · Subs ${usd(m.subCost)} · ${pct0(OVERHEAD_RATE)} overhead ${usd(m.overhead)}`}>
+                    <div><dt className="flex items-center gap-1.5 text-xs text-white/60"><span className="size-1.5 rounded-full bg-white/45" />Job costs</dt><dd className="mt-0.5 font-semibold">{usd(jobCosts)}</dd></div>
+                    <div><dt className="flex items-center gap-1.5 text-xs text-white/60"><span className="size-1.5 rounded-full bg-white/25" />Overhead</dt><dd className="mt-0.5 font-semibold">{usd(m.overhead)}</dd></div>
+                    <div><dt className="flex items-center gap-1.5 text-xs text-white/60"><span className="size-1.5 rounded-full bg-mint" />Net profit</dt><dd className="mt-0.5 font-semibold">{usd(m.net)}</dd></div>
+                  </dl>
+                  <div className="num mt-3 border-t border-white/12 pt-3 text-[13px]">
+                    {lift ? (
+                      <p className="truncate" data-testid="upsell-lift" title={`With add-ons: ${usd(lift.total)} · ${pct(lift.margin)} net`}>
+                        <span className="font-semibold">With add-ons: {lift.profit >= 0 ? "+" : "−"}{usd(Math.abs(lift.profit))} net</span>
+                        <span className="text-white/60"> · {usd(lift.total)} at {pct(lift.margin)}{lift.selected ? ` · ${lift.count} ticked` : ` · if all ${lift.count} taken`}</span>
+                      </p>
+                    ) : (
+                      <p className="text-white/60">No add-ons offered</p>
+                    )}
+                    <div className="mt-2 flex items-center justify-between gap-3">
+                      <p className={cx("min-w-0 leading-snug", need > 0 ? "font-medium text-white" : "text-white/70")} aria-live="polite" data-testid="margin-nudge">{calc.nudge}</p>
+                      {need > 0 && <Btn type="button" variant="lime" size="xs" className="shrink-0" onClick={applyNudge}>Apply +{usd(need)}</Btn>}
+                    </div>
                   </div>
                 </div>
-                <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
-                  <p className="num text-[11px] font-medium uppercase tracking-[0.07em] text-faint">Proposal · {TODAY.date}</p>
-                  <p className="mt-1.5 text-[15px] font-semibold leading-snug tracking-tight">Hi {first}, here&apos;s your tree work proposal.</p>
-                  <p className="num mt-1 text-xs text-muted">{address || "Property address"}</p>
+              </Callout>
+            </div>
+          </section>
+        </div>
+
+        {/* What the homeowner receives */}
+        <AnimatePresence>
+          {preview && (
+            <>
+              <motion.button key="veil" type="button" aria-label="Close preview" onClick={() => setPreview(false)} className="absolute inset-0 z-30 cursor-default bg-rail/30" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
+              <motion.aside key="sheet" aria-label="Homeowner proposal preview" className="absolute inset-y-0 right-0 z-40 flex w-[420px] flex-col items-center border-l border-line bg-canvas px-6 pb-5 shadow-pop" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0, transition: { duration: 0.14 } }} transition={SPRING_SOFT}>
+                <div className="flex h-16 w-full shrink-0 items-center justify-between">
+                  <div>
+                    <p className="text-[15px] font-semibold tracking-tight">Homeowner proposal preview</p>
+                    <p className="text-xs text-muted">Exactly what {first} sees on their phone</p>
+                  </div>
+                  <button type="button" onClick={() => setPreview(false)} aria-label="Close preview" className="grid size-8 place-items-center rounded-lg text-muted transition hover:bg-pill hover:text-ink"><X className="size-4" /></button>
+                </div>
+                <div className="flex min-h-0 w-[312px] flex-1 flex-col overflow-hidden rounded-[28px] border-[5px] border-ink bg-white">
+                  <div className="flex shrink-0 items-center gap-2 bg-rail px-4 py-3 text-white">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-md bg-white/10 text-sage"><Trees className="size-3.5" /></span>
+                    <div className="min-w-0 leading-tight">
+                      <p className="truncate text-[13px] font-semibold">{COMPANY.name}</p>
+                      <p className="text-[11px] text-sage">{COMPANY.town}</p>
+                    </div>
+                  </div>
+                  <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3.5">
+                    <p className="num text-[11px] font-medium uppercase tracking-[0.07em] text-faint">Proposal · {TODAY.date}</p>
+                    <p className="mt-1.5 text-[15px] font-semibold leading-snug tracking-tight">Hi {first}, here&apos;s your tree work proposal.</p>
+                    <p className="num mt-1 text-xs text-muted">{address || "Property address"}</p>
 
                   {yard.length > 0 && (
                     <div data-testid="proposal-pins">
@@ -747,13 +962,13 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                         {tiers.map((t) => {
                           const on = t.key === tier.key;
                           return (
-                            <button key={t.key} type="button" role="radio" aria-checked={on} data-testid={`pick-${t.key}`} onClick={() => setTierPick(t.key)} className={cx("block w-full rounded-md px-2.5 py-2 text-left ring-1 transition-colors", on ? "bg-forest/[0.06] ring-forest" : "ring-line hover:bg-canvas")}>
+                            <button key={t.key} type="button" role="radio" aria-checked={on} data-testid={`pick-${t.key}`} onClick={() => setTierPick(t.key)} className={cx("block w-full rounded-md px-2.5 py-2 text-left ring-1 transition-colors", on ? "bg-tint ring-emerald" : "ring-line hover:bg-canvas")}>
                               <span className="flex items-center justify-between gap-2">
                                 <span className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
-                                  <span className={cx("grid size-3.5 shrink-0 place-items-center rounded-full ring-1", on ? "bg-forest ring-forest" : "ring-line-strong")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
+                                  <span className={cx("grid size-3.5 shrink-0 place-items-center rounded-full ring-1", on ? "bg-emerald ring-emerald" : "ring-line-strong")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
                                   {t.grade}
                                 </span>
-                                {t.key === "better" && <span className="rounded-[3px] bg-orange px-1.5 py-px text-[10px] font-semibold uppercase tracking-[0.05em] text-white">Recommended</span>}
+                                {t.key === "better" && <span className="rounded-full bg-orange px-1.5 py-px text-[10px] font-semibold text-white">Recommended</span>}
                               </span>
                               <span className="mt-1.5 flex items-baseline justify-between gap-3">
                                 <span className="min-w-0 text-[13px] font-semibold leading-snug">{t.name.trim() || t.grade}</span>
@@ -788,8 +1003,8 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                           const on = ticked.includes(u.key);
                           return (
                             <li key={u.key}>
-                              <label className={cx("flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 ring-1 transition-colors", on ? "bg-forest/[0.06] ring-forest/40" : "ring-line hover:bg-canvas")}>
-                                <input type="checkbox" checked={on} onChange={() => toggle(setTicked, u.key)} className="mt-0.5 size-3.5 shrink-0 accent-[#1f4d35]" aria-label={`Add ${u.label} for ${usd(u.price)}`} />
+                              <label className={cx("flex cursor-pointer items-start gap-2.5 rounded-md px-2.5 py-2 ring-1 transition-colors", on ? "bg-tint ring-emerald/40" : "ring-line hover:bg-canvas")}>
+                                <input type="checkbox" checked={on} onChange={() => toggle(setTicked, u.key)} className="mt-0.5 size-3.5 shrink-0 accent-[#146C43]" aria-label={`Add ${u.label} for ${usd(u.price)}`} />
                                 <span className="min-w-0 flex-1 leading-tight">
                                   <span className="block text-[13px] font-medium">{u.label}</span>
                                   <span className="mt-0.5 block text-[11px] text-muted">{u.hint}</span>
@@ -802,27 +1017,33 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                       </ul>
                     </>
                   )}
+                  </div>
+                  <div className="shrink-0 border-t border-line px-4 pb-4 pt-3">
+                    <p className="flex items-baseline justify-between">
+                      <span className="text-[13px] text-muted">Your total</span>
+                      <span className="num text-xl font-semibold tracking-tight" data-testid="homeowner-total">{usd(homeownerTotal)}</span>
+                    </p>
+                    {homeownerTotal > FINANCE_MIN && (
+                      <p className="num mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-tint px-2.5 py-1.5 text-xs" data-testid="pay-over-time">
+                        <span className="font-semibold text-emerald">Pay over time</span>
+                        <span className="text-ink">from <span className="font-semibold">{usd(monthlyPayment(homeownerTotal))}/mo</span> · {FINANCE_MONTHS} mos</span>
+                      </p>
+                    )}
+                    <div className="mt-2.5 grid h-10 place-items-center rounded-lg bg-emerald text-[13px] font-semibold text-white" role="img" aria-label="Approve and Sign button, as the homeowner sees it">Approve &amp; sign</div>
+                  </div>
                 </div>
-                <div className="shrink-0 border-t border-line px-4 pb-4 pt-3">
-                  <p className="flex items-baseline justify-between">
-                    <span className="text-[13px] text-muted">Your total</span>
-                    <span className="num text-xl font-semibold tracking-tight" data-testid="homeowner-total">{usd(homeownerTotal)}</span>
-                  </p>
-                  <div className="mt-2.5 grid h-10 place-items-center rounded-lg bg-forest text-[13px] font-semibold text-white" role="img" aria-label="Approve and Sign button, as the homeowner sees it">Approve &amp; Sign</div>
-                </div>
-              </div>
-              <p className="mt-3 text-center text-xs text-faint">No hours, costs or margin leave the office.</p>
-            </aside>
+                <p className="mt-3 text-center text-xs text-faint">No hours, costs or margin leave the office.</p>
+              </motion.aside>
+            </>
           )}
-        </div>
+        </AnimatePresence>
 
-        <footer className="flex h-[60px] shrink-0 items-center justify-between gap-3 border-t border-line px-6">
-          <p className="text-xs font-medium text-over" role="alert">{tried ? missing : ""}</p>
-          <div className="flex gap-2">
-            <Btn type="button" size="md" onClick={onClose}>Cancel</Btn>
-            <Btn type="button" variant="primary" size="md" onClick={save}>Save &amp; Send Quote</Btn>
-          </div>
-        </footer>
+        {zoom && (
+          <button type="button" aria-label="Close expanded photo" onClick={() => setZoom(false)} className="absolute inset-0 z-50 grid cursor-zoom-out place-items-center bg-rail/90 p-8">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo} alt={`Site photo${name ? `, ${name}` : ""}`} className="max-h-full max-w-full rounded-lg object-contain" />
+          </button>
+        )}
       </motion.div>
     </div>
   );

@@ -18,7 +18,7 @@ interface Action {
   run: () => void;
 }
 
-export const COMMAND_PLACEHOLDER = "Search clients, addresses, jobs, or ask Timberline...";
+export const COMMAND_PLACEHOLDER = "Search clients, jobs, addresses or ask Timberline";
 
 export function CommandBar({ open, onClose }: { open: boolean; onClose: () => void }) {
   return <AnimatePresence>{open && <Palette key="palette" onClose={onClose} />}</AnimatePresence>;
@@ -39,10 +39,10 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const actions: Action[] = useMemo(
     () => [
-      { id: "new-estimate", label: "New Estimate", hint: "Log a call", icon: Plus, keywords: "new estimate quote lead create log call", run: () => { onClose(); setEstimateOpen(true); } },
-      { id: "resolve", label: "Resolve Tuesday Spider Lift conflict", hint: "Schedule & Iron", icon: Shuffle, keywords: "resolve tuesday spider lift conflict reassign schedule", run: () => { go("schedule", { conflict: true }); onClose(); } },
-      { id: "unpaid", label: "Chase unpaid invoices", hint: "Jobs & Billing", icon: ClipboardList, keywords: "chase unpaid invoices overdue billing collect", run: () => { go("jobs", { jobsFilter: "unpaid" }); onClose(); } },
-      { id: "scorecard", label: "Open Friday Scorecard", hint: "Reports", icon: ChartNoAxesColumn, keywords: "open friday scorecard profit report", run: () => { go("reports"); onClose(); } },
+      { id: "new-estimate", label: "New estimate", hint: "Build a quote", icon: Plus, keywords: "new estimate quote lead create log call", run: () => { onClose(); setEstimateOpen(true); } },
+      { id: "resolve", label: "Resolve Tuesday spider lift conflict", hint: "Schedule", icon: Shuffle, keywords: "resolve tuesday spider lift conflict reassign schedule", run: () => { go("schedule", { conflict: true }); onClose(); } },
+      { id: "unpaid", label: "Chase unpaid invoices", hint: "Jobs & billing", icon: ClipboardList, keywords: "chase unpaid invoices overdue billing collect", run: () => { go("jobs", { jobsFilter: "unpaid" }); onClose(); } },
+      { id: "scorecard", label: "Open weekly summary", hint: "Reports", icon: ChartNoAxesColumn, keywords: "open friday scorecard profit report", run: () => { go("reports"); onClose(); } },
     ],
     [go, setEstimateOpen, onClose],
   );

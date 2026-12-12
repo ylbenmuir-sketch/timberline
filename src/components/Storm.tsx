@@ -82,7 +82,7 @@ export function StormBoard() {
   return (
     <div className="space-y-3" data-testid="storm-board">
       {/* Summary strip */}
-      <div className="flex items-center justify-between gap-4 rounded-[10px] bg-rail py-2.5 pl-5 pr-3 text-white">
+      <div className="flex items-center justify-between gap-4 rounded-xl bg-rail py-2.5 pl-5 pr-3 text-white">
         <p className="num flex min-w-0 items-center gap-3 truncate text-[13px]" data-testid="storm-summary">
           <span className="size-2 shrink-0 rounded-[2px] bg-gold" />
           <span className="font-semibold">{queue.length} storm {queue.length === 1 ? "call" : "calls"}</span>
@@ -92,7 +92,7 @@ export function StormBoard() {
           <span>Crew {soonest} free at <span className="font-semibold">{clockText(freeAt(soonest))}</span></span>
           {sent.length > 0 && <><span className="text-white/40">·</span><span className="text-sage">{sent.length} dispatched</span></>}
         </p>
-        <Btn size="md" className="!bg-[#F6F4EE] !text-[#0E2418] font-semibold !ring-0 hover:!bg-white" aria-expanded={logging} onClick={() => setLogging((v) => !v)}><Plus className="size-4" strokeWidth={2.5} />Log Storm Call</Btn>
+        <Btn size="md" className="!border-transparent !bg-white !text-rail font-semibold !ring-0 hover:!bg-white" aria-expanded={logging} onClick={() => setLogging((v) => !v)}><Plus className="size-4" strokeWidth={2.5} />Log storm call</Btn>
       </div>
 
       <AnimatePresence initial={false}>
@@ -112,7 +112,7 @@ export function StormBoard() {
                   ))}
                 </div>
                 <Btn size="md" variant="ghost" onClick={() => setLogging(false)}>Cancel</Btn>
-                <Btn size="md" variant="dark" disabled={!draft.caller.trim() || !draft.address.trim() || !draft.title.trim()} onClick={saveCall}>Add to Queue</Btn>
+                <Btn size="md" variant="dark" disabled={!draft.caller.trim() || !draft.address.trim() || !draft.title.trim()} onClick={saveCall}>Add to queue</Btn>
               </div>
             </div>
           </Reveal>
@@ -123,7 +123,7 @@ export function StormBoard() {
         {/* Hazard-ranked queue */}
         <section className={cx(CARD, "overflow-hidden")} aria-label="Hazard-ranked queue">
           <div className="flex h-11 items-center justify-between gap-3 px-5">
-            <h2 className="text-sm font-semibold tracking-tight">Hazard-Ranked Queue</h2>
+            <h2 className="text-sm font-semibold tracking-tight">Hazard-ranked queue</h2>
             <span className="num text-xs text-faint">P1 first, then first come first served</span>
           </div>
           {([1, 2, 3] as StormPriority[]).map((p) => {
@@ -131,11 +131,11 @@ export function StormBoard() {
             if (!calls.length) return null;
             return (
               <div key={p} className="border-t border-line">
-                <p className="flex items-center gap-2 bg-canvas/60 px-5 py-1.5">
+                <div className="flex items-center gap-2 bg-canvas/60 px-5 py-1.5">
                   <span className={cx("size-2 rounded-[2px]", STORM_PRIORITY[p].marker)} />
                   <Eyebrow className={p === 1 ? "!text-over" : p === 2 ? "!text-amber-ink" : undefined}>P{p} · {STORM_PRIORITY[p].label}</Eyebrow>
                   <span className="num ml-auto text-[11px] text-faint">{calls.length}</span>
-                </p>
+                </div>
                 <ul>
                   {calls.map((c) => {
                     const place = queue.indexOf(c) + 1;
@@ -152,7 +152,7 @@ export function StormBoard() {
                             </p>
                           </div>
                           <Btn size="md" aria-expanded={open === "eta"} onClick={() => toggle(c, "eta")}><MessageSquareText className="size-3.5" />Text ETA</Btn>
-                          <Btn size="md" variant="dark" aria-expanded={open === "dispatch"} onClick={() => toggle(c, "dispatch")}><Truck className="size-3.5" />Dispatch Crew</Btn>
+                          <Btn size="md" variant="dark" aria-expanded={open === "dispatch"} onClick={() => toggle(c, "dispatch")}><Truck className="size-3.5" />Dispatch crew</Btn>
                         </div>
                         <AnimatePresence initial={false}>
                           {open === "eta" && (
@@ -216,7 +216,7 @@ export function StormBoard() {
           {queue.length === 0 && <p className="border-t border-line px-5 py-8 text-center text-[13px] text-muted">Queue is clear. Every storm call has a crew.</p>}
           {sent.length > 0 && (
             <div className="border-t border-line" data-testid="storm-dispatched">
-              <p className="bg-canvas/60 px-5 py-1.5"><Eyebrow>Dispatched today</Eyebrow></p>
+              <div className="bg-canvas/60 px-5 py-1.5"><Eyebrow>Dispatched today</Eyebrow></div>
               <ul>
                 {sent.map((c) => (
                   <li key={c.id} className="flex items-center gap-3 border-t border-line/70 px-5 py-2.5">
@@ -234,7 +234,7 @@ export function StormBoard() {
         {/* Today's live board */}
         <section className={cx(CARD, "overflow-hidden")} aria-label="Today's active schedule">
           <div className="flex h-11 items-center justify-between gap-3 px-5">
-            <h2 className="text-sm font-semibold tracking-tight">Today&apos;s Board</h2>
+            <h2 className="text-sm font-semibold tracking-tight">Today&apos;s board</h2>
             <span className="num text-xs text-faint">{TODAY.short} {TODAY.date}</span>
           </div>
           {CREW_IDS.map((crew) => {
@@ -260,7 +260,7 @@ export function StormBoard() {
             );
           })}
           <div className="border-t border-line px-5 py-2.5">
-            <Eyebrow>Iron today</Eyebrow>
+            <Eyebrow>Equipment today</Eyebrow>
             <ul className="num mt-1.5 space-y-1 text-xs">
               {EQUIPMENT.map((e) => {
                 const shop = blocks.find((b) => b.equip === e.id && b.day === TODAY.dayIndex);

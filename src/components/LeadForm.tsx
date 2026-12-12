@@ -1,9 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowLeft, Camera, Check, Trees, X } from "lucide-react";
+import { Camera, Check, Trees, X } from "lucide-react";
 import { COMPANY, type Lead, type PhotoKind } from "@/lib/data";
 import { LEAD_NEEDS, LEAD_PHOTOS, LEAD_URGENCY, leadWorkId, type LeadNeed, type LeadUrgency } from "@/lib/hub";
 import { shrinkImage } from "@/lib/address";
@@ -173,7 +172,7 @@ export function LeadFormModal({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Photo lead form">
       <Scrim onClose={onClose} label="Close lead form" />
       <motion.div
-        className="thin-scroll relative flex max-h-full w-[440px] max-w-full flex-col overflow-y-auto rounded-[10px] bg-white shadow-pop ring-1 ring-rail/[0.06]"
+        className="thin-scroll relative flex max-h-full w-[440px] max-w-full flex-col overflow-y-auto rounded-xl bg-white shadow-pop ring-1 ring-rail/[0.06]"
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 8, transition: { duration: 0.15 } }}
@@ -190,15 +189,8 @@ export function LeadFormModal({ onClose }: { onClose: () => void }) {
 export function LeadFormPage() {
   return (
     <div className="thin-scroll h-dvh overflow-y-auto bg-canvas">
-      <div className="sticky top-0 z-10 border-b border-line bg-canvas">
-        <div className="mx-auto flex h-12 max-w-[1100px] items-center px-4">
-          <Link href="/" className="group inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-muted transition-colors hover:text-ink">
-            <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />Back to Office
-          </Link>
-        </div>
-      </div>
       <main className="mx-auto w-full max-w-[440px] sm:px-4 sm:py-6">
-        <div className="overflow-hidden bg-white sm:rounded-[10px] sm:border sm:border-line">
+        <div className="overflow-hidden bg-white sm:rounded-xl sm:border sm:border-line">
           <Brand />
           <LeadForm office />
         </div>

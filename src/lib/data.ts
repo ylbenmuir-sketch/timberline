@@ -49,7 +49,7 @@ export interface YardPin {
 
 export const PIN_ACTION: Record<PinAction, { label: string; color: string }> = {
   remove: { label: "Remove", color: "#E07A2E" },
-  prune: { label: "Prune", color: "#1F4D35" },
+  prune: { label: "Prune", color: "#146C43" },
   keep: { label: "Do Not Touch", color: "#B91C1C" },
 };
 export const PIN_WOOD: Record<PinWood, string> = { haul: "Haul all", leave: "Leave firewood" };
@@ -146,6 +146,8 @@ export interface Job {
   yard?: YardPin[];
   /** Dispatched from the Storm Mode queue. */
   storm?: boolean;
+  /** Two or three words for tight cells: `Tulip poplar removal`. Falls back to the title. */
+  short?: string;
 }
 
 // ── Company ──────────────────────────────────────────────────
@@ -153,7 +155,7 @@ export interface Job {
 export const COMPANY = {
   name: "Ridgeway Tree & Land",
   town: "Maryville, TN",
-  owner: "Wade Ridgeway",
+  owner: "Wade Ramsey",
   ownerInitials: "WR",
   annualRevenue: 1_400_000,
 };
@@ -181,12 +183,12 @@ export const CREWS: Record<
 };
 
 /** `rate` is the machine's hourly operating cost: fuel, wear, insurance and its share of the note. */
-export const EQUIPMENT: { id: EquipId; name: string; short: string; rate: number }[] = [
-  { id: "bucket", name: "60ft Bucket Truck", short: "60ft Bucket", rate: 85 },
-  { id: "spider", name: "Spider Lift", short: "Spider Lift", rate: 95 },
-  { id: "chipper", name: '18" Vermeer Chipper', short: '18" Chipper', rate: 45 },
-  { id: "skid", name: "Mini Skid", short: "Mini Skid", rate: 40 },
-  { id: "grinder", name: "Stump Grinder", short: "Stump Grinder", rate: 50 },
+export const EQUIPMENT: { id: EquipId; name: string; short: string; code: string; rate: number }[] = [
+  { id: "bucket", name: "60 ft bucket truck", short: "Bucket truck", code: "BT-01", rate: 85 },
+  { id: "spider", name: "Spider lift", short: "Spider lift", code: "SL-01", rate: 95 },
+  { id: "chipper", name: "18 in. chipper", short: "Chipper", code: "CH-01", rate: 45 },
+  { id: "skid", name: "Mini skid steer", short: "Skid steer", code: "SS-01", rate: 55 },
+  { id: "grinder", name: "Stump grinder", short: "Stump grinder", code: "SG-01", rate: 65 },
 ];
 
 /** A machine on a job runs for about this share of the crew's hours on site. */
@@ -437,6 +439,7 @@ const std = (wood: string, stump: string, brush: string): JobTask[] => [
 export const INITIAL_JOBS: Job[] = [
   {
     id: "WO-2284",
+    short: "Silver maple removal",
     customer: cust("Renee Whitaker", "Renee", "88 Montvale Station Rd", "865-555-0177"),
     crew: "A",
     week: "last",
@@ -480,6 +483,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2286",
+    short: "Storm-damaged pines",
     customer: cust("Gary Hollis", "Gary", "1507 Old Niles Ferry Rd", "865-555-0119"),
     crew: "A",
     week: "current",
@@ -509,6 +513,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2287",
+    short: "Tulip poplar removal",
     customer: cust("Linda Pruitt", "Linda", "230 Sandy Springs Rd", "865-555-0163"),
     crew: "A",
     week: "current",
@@ -528,6 +533,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2288",
+    short: "Hackberry removal",
     customer: cust("Emeka Okafor", "Emeka", "74 Wildwood Springs Ln", "865-555-0128"),
     crew: "A",
     week: "current",
@@ -547,6 +553,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2290",
+    short: "Crane-assisted removal",
     customer: cust("Rob Dunlap", "Rob", "19 Laurel Ridge Ct", "865-555-0155"),
     crew: "A",
     week: "current",
@@ -567,6 +574,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2281",
+    short: "Maple crown raising",
     customer: cust("Joan Abernathy", "Joan", "305 Court St", "865-555-0131"),
     crew: "B",
     week: "current",
@@ -592,6 +600,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2282",
+    short: "Oak deadwood removal",
     customer: cust("Maria Castellanos", "Maria", "612 Big Springs Rd", "865-555-0186"),
     crew: "B",
     week: "current",
@@ -615,6 +624,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2283",
+    short: "Hedge reduction",
     customer: cust("Tom Greer", "Tom", "41 Peppermint Hills Dr", "865-555-0104"),
     crew: "B",
     week: "current",
@@ -634,6 +644,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2285",
+    short: "Bradford pear pruning",
     customer: cust("Shirley Tate", "Shirley", "1120 Wilkinson Pike", "865-555-0170"),
     crew: "B",
     week: "current",
@@ -653,6 +664,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2289",
+    short: "Stump grinding",
     customer: cust("Pat McAllister", "Pat", "9 Carpenters Grade Rd", "865-555-0192"),
     crew: "B",
     week: "current",
@@ -880,7 +892,9 @@ export const RECENT_REVIEWS: { name: string; job: string; text: string; kind: Ph
 
 // ── Today + invoice history ───────────────────────────────────
 
-export const TODAY = { short: "Mon", date: "Dec 14", dayIndex: 0, label: "Mon · Dec 14" };
+export const TODAY = { short: "Mon", date: "Dec 14", dayIndex: 0, label: "Mon · Dec 14", long: "Monday, Dec 14, 2026" };
+export const WEATHER = { temp: 48, sky: "Partly cloudy", wind: 8 };
+export const WEEK_LABEL = "December 14 – 18, 2026";
 export const SCORE_WEEK = "Dec 7 – 11";
 
 /** A finished job from before this session, shown in Jobs & Invoicing. */
@@ -925,10 +939,10 @@ export const EQUIP_ROI: { id: EquipId; days: number; hours: number; revenue: num
   { id: "bucket", days: 3, hours: 10, revenue: 6850 },
   { id: "spider", days: 2, hours: 5, revenue: 4800 },
   { id: "chipper", days: 4, hours: 13, revenue: 14400 },
-  { id: "skid", days: 2, hours: 8, revenue: 4650 },
-  { id: "grinder", days: 1, hours: 3.4, revenue: 1750 },
+  { id: "skid", days: 2, hours: 6, revenue: 4650 },
+  { id: "grinder", days: 1, hours: 3, revenue: 1750 },
 ];
-export const FUEL_COST = 140;
+export const FUEL_COST = 105;
 
 /** Billed revenue for the four weeks before the scorecard week. */
 export const REV_PRIOR_4WK = [16800, 15600, 17300, 16180];
@@ -1158,6 +1172,34 @@ export function propertyTags(propertyId: string): HazardTag[] {
     return [{ key: a.key, label: "Drop Zone", detail: `${a.value} · ${a.detail}`, level: a.level }];
   });
 }
+
+// ── Site photos ──────────────────────────────────────────────
+
+const CLIENT_PHOTO: Record<string, string> = {
+  "Gary Hollis": "pines",
+  "Joan Abernathy": "maple",
+  "Angela Whitmire": "hackberry",
+  "Curtis Bledsoe": "deadpines",
+  "Priya Raman": "oak",
+};
+const KIND_PHOTO: Record<PhotoKind, string> = { pine: "pines", oak: "oak", limb: "hackberry", ash: "deadpines", generic: "removal" };
+/** The site photo on file for a client, else a stock shot of that kind of tree. */
+export const sitePhoto = (client: string, kind: PhotoKind = "generic") => `/photos/${CLIENT_PHOTO[client] ?? KIND_PHOTO[kind]}.jpg`;
+/** What a job card calls its work in a tight cell. */
+export const jobShort = (j: { short?: string; title: string }) => j.short ?? j.title;
+
+/** Where things are on the Maryville / Alcoa map. Approximate street positions. */
+export const SHOP_LATLNG: [number, number] = [35.7565, -83.9705];
+export const SITE_LATLNG: Record<string, [number, number]> = {
+  "Gary Hollis": [35.7412, -83.9868],
+  "Joan Abernathy": [35.7568, -83.9712],
+  "Angela Whitmire": [35.7702, -83.9418],
+  "Curtis Bledsoe": [35.7318, -83.9642],
+  "Priya Raman": [35.7636, -83.9562],
+  "Linda Pruitt": [35.7248, -83.9921],
+  "Maria Castellanos": [35.7781, -83.9884],
+  "Dale & Connie Hutchins": [35.7455, -83.9498],
+};
 
 export const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 export const emailFor = (name: string) => {

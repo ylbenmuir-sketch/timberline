@@ -143,7 +143,7 @@ export function AddressAutocomplete({ value, onChange, className, ...rest }: Bas
             aria-label="Address suggestions"
             data-testid="address-suggestions"
             style={{ left: Math.max(8, Math.min(box.left, window.innerWidth - box.width - 8)), top: box.top, width: box.width }}
-            className="fixed z-[80] overflow-hidden rounded-[10px] border border-line bg-white py-1 shadow-pop"
+            className="fixed z-[80] overflow-hidden rounded-xl border border-line bg-white py-1 shadow-pop"
           >
             {items.map((s, i) => {
               const [street, ...area] = s.split(", ");

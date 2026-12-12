@@ -5,48 +5,56 @@
 }
 
 @theme {
-  /* Evergreen rail + dark surfaces */
-  --color-rail: #0e2418;
-  --color-rail-deep: #0a1c12;
-  --color-pine: #122d1e;
-  --color-rail-line: #244331;
-  --color-sage: #8db89a;
-  --color-mist: #b7c3b8;
-  --color-mint: #8fd0a5;
+  /* Deep pine rail + dark emerald surfaces */
+  --color-rail: #0c2b1e;
+  --color-rail-deep: #071d14;
+  --color-pine: #123626;
+  --color-rail-line: #1e4634;
+  --color-sage: #9cc0aa;
+  --color-mist: #bccdc3;
+  --color-mint: #86d9a0;
+  --color-lime: #a3e635;
 
-  /* Forest accents / positive */
-  --color-forest: #1f4d35;
-  --color-leaf: #27603f;
+  /* Calm emerald: the one accent */
+  --color-emerald: #146c43;
+  --color-emerald-hover: #0f5635;
+  --color-forest: #146c43;
+  --color-leaf: #146c43;
+  --color-tint: #e7f3ec;
 
-  /* Light canvas */
-  --color-canvas: #f6f4ee;
-  --color-warm: #f1ede3;
-  --color-pill: #e9e5d8;
-  --color-line: #e5e1d8;
-  --color-line-strong: #d8d6cc;
+  /* Daylight canvas */
+  --color-canvas: #f7f8f7;
+  --color-warm: #f1f4f2;
+  --color-pill: #e6ebe8;
+  --color-line: #e6eae7;
+  --color-line-strong: #d8dfda;
 
   /* Ink */
-  --color-ink: #101211;
-  --color-muted: #5a5a55;
-  --color-faint: #8a8a84;
+  --color-ink: #111c16;
+  --color-muted: #5a6b62;
+  --color-faint: #86938c;
 
-  /* Action + signal */
+  /* Signal */
   --color-orange: #e07a2e;
-  --color-orange-hover: #e98a40;
-  --color-gold: #f5a524;
+  --color-orange-hover: #cf6c22;
+  --color-gold: #e8a13a;
   --color-gold-bright: #f5b301;
   --color-amber-ink: #b45309;
-  --color-over: #b91c1c;
-  --color-conflict: #dc2626;
-  --color-warn-tint: #fdf3d7;
-  --color-danger-tint: #fdf0ee;
-  --color-bark: #8c6239;
+  --color-over: #b42318;
+  --color-conflict: #d92d20;
+  --color-warn-tint: #fef3e2;
+  --color-danger-tint: #fdecea;
+  --color-coral-line: #f6c9c2;
+  --color-bark: #3d68ad;
+  --color-sky: #3d68ad;
+  --color-sky-tint: #e8effa;
+  --color-violet-tint: #efeafa;
 
-  /* Material: flat surfaces and 1px lines. Only floating layers (drawers, modals) cast a shadow. */
-  --shadow-card: 0 0 #0000;
-  --shadow-lift: 0 1px 2px rgb(14 36 24 / 0.08);
+  /* Material: white cards on one hairline with a whisper of elevation. Floating layers cast the only real shadow. */
+  --shadow-card: 0 1px 2px rgb(12 43 30 / 0.04);
+  --shadow-lift: 0 1px 2px rgb(12 43 30 / 0.06), 0 4px 12px -6px rgb(12 43 30 / 0.12);
   --shadow-hero: 0 0 #0000;
-  --shadow-pop: 0 1px 2px rgb(14 36 24 / 0.1), 0 16px 40px -20px rgb(14 36 24 / 0.32);
+  --shadow-pop: 0 1px 2px rgb(12 43 30 / 0.08), 0 20px 48px -20px rgb(12 43 30 / 0.3);
 
   --animate-rise: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
   --animate-sheet: sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -80,12 +88,12 @@
     to { opacity: 1; }
   }
   @keyframes flash {
-    0% { background-color: rgb(245 165 36 / 0.28); }
+    0% { background-color: rgb(20 108 67 / 0.16); }
     100% { background-color: transparent; }
   }
   @keyframes spot {
-    0%, 55% { box-shadow: 0 0 0 3px rgb(224 122 46 / 0.55); }
-    100% { box-shadow: 0 0 0 3px rgb(224 122 46 / 0); }
+    0%, 55% { box-shadow: 0 0 0 3px rgb(20 108 67 / 0.45); }
+    100% { box-shadow: 0 0 0 3px rgb(20 108 67 / 0); }
   }
   @keyframes wave {
     0%, 100% { transform: scaleY(0.3); }
@@ -135,14 +143,14 @@ button:disabled {
 
 @layer base {
   :focus-visible {
-    outline: 2px solid var(--color-orange);
+    outline: 2px solid var(--color-emerald);
     outline-offset: 2px;
   }
 }
 
 /* Signature dark evergreen surface: one flat colour, no gradients. */
 .surface-evergreen {
-  background-color: #0e2418;
+  background-color: #0c2b1e;
 }
 
 /* Double-booked iron on the equipment timeline. */
@@ -152,7 +160,7 @@ button:disabled {
 
 /* A machine in the shop on the equipment timeline. */
 .stripe-shop {
-  background-image: repeating-linear-gradient(135deg, #f1ede3 0 6px, #e5e1d8 6px 12px);
+  background-image: repeating-linear-gradient(135deg, #f1f4f2 0 6px, #e6eae7 6px 12px);
 }
 
 .no-scrollbar {
@@ -173,4 +181,22 @@ button:disabled {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* Leaflet, dressed for the card it sits in. */
+.tl-map .leaflet-container {
+  font-family: var(--font-sans);
+  background: #eef1ee;
+}
+.tl-map .leaflet-control-attribution {
+  font-size: 10px;
+  color: var(--color-muted);
+  background: rgb(255 255 255 / 0.8);
+}
+.tl-map.tl-street .leaflet-tile-pane {
+  filter: saturate(0.7) brightness(1.03) contrast(0.96);
+}
+.tl-pin {
+  background: none;
+  border: 0;
 }

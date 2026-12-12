@@ -1,10 +1,10 @@
 "use client";
 
-import { Download, RefreshCw } from "lucide-react";
+import { BookOpenCheck, Download, RefreshCw } from "lucide-react";
 import { TODAY } from "@/lib/data";
 import { useStore, useWork } from "@/lib/store";
 import { bookkeeperCsv } from "@/lib/work";
-import { Btn, CARD, cx } from "./ui";
+import { Btn, CARD, IconTile, cx } from "./ui";
 
 /**
  * The books: paid invoices are pushed one way into QuickBooks Online, and the bookkeeper can pull
@@ -35,18 +35,22 @@ export function AccountingSync({ className }: { className?: string }) {
   };
 
   return (
-    <section className={cx(CARD, "flex items-center gap-4 py-2 pl-5 pr-3", className)} aria-label="Accounting sync" data-testid="accounting-sync">
-      <p className="num flex min-w-0 flex-1 items-baseline gap-2.5 whitespace-nowrap text-[13px]">
-        <span className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">Accounting Sync</span>
-        <span className="font-semibold text-ink">QuickBooks Online</span>
-        <span className="text-faint">·</span>
-        <span className="text-muted">One-way push</span>
-        <span className="text-faint">·</span>
-        <span className="text-muted" data-testid="qbo-last-sync">Last synced {qbo.lastSync}</span>
-        {fresh.length > 0 && <span className="font-medium text-amber-ink" data-testid="qbo-pending">· {fresh.length} newly paid to push</span>}
-      </p>
-      <Btn size="sm" onClick={sync}><RefreshCw className="size-3.5" />Sync Paid Invoices</Btn>
-      <Btn size="sm" onClick={download}><Download className="size-3.5" />Export Bookkeeper CSV</Btn>
+    <section className={cx(CARD, "flex items-center gap-4 py-2.5 pl-4 pr-3", className)} aria-label="Accounting sync" data-testid="accounting-sync">
+      <IconTile tone="green"><BookOpenCheck /></IconTile>
+      <div className="min-w-0 flex-1 leading-tight">
+        <p className="flex items-center gap-2 whitespace-nowrap text-sm font-semibold">
+          Accounting sync
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-tint px-2 py-0.5 text-[11px] font-semibold text-emerald"><span className="size-1.5 rounded-full bg-emerald" />QuickBooks Online</span>
+        </p>
+        <p className="num mt-1 flex items-baseline gap-2 truncate whitespace-nowrap text-xs text-muted">
+          <span>One-way push</span>
+          <span className="text-faint">·</span>
+          <span data-testid="qbo-last-sync">Last synced {qbo.lastSync}</span>
+          {fresh.length > 0 && <span className="font-medium text-amber-ink" data-testid="qbo-pending">· {fresh.length} newly paid to push</span>}
+        </p>
+      </div>
+      <Btn size="md" onClick={sync}><RefreshCw className="size-4" />Sync paid invoices</Btn>
+      <Btn size="md" onClick={download}><Download className="size-4" />Export CSV</Btn>
     </section>
   );
 }

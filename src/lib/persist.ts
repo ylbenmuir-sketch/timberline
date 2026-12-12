@@ -73,7 +73,7 @@ export interface Persist {
   counter: { wo: number; quote: number; note: number; storm: number; lead: number };
 }
 
-const KEY = "timberline:demo:v1";
+const KEY = "timberline:demo:v2";
 
 export const seedState = (): Persist => ({
   notes: {},

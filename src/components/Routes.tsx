@@ -38,7 +38,7 @@ export function RouteDrawer({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <Drawer onClose={onClose} label="Route clusters">
-      <DrawerHead onClose={onClose} eyebrow={`Estimates · ${SALES.name} · ${SALES.role}`} title="Cluster View" sub={`Dec 14 – 18 · ${visits.length} walkthroughs grouped by corridor`} />
+      <DrawerHead onClose={onClose} eyebrow={`Estimates · ${SALES.name} · ${SALES.role}`} title="Cluster view" sub={`Dec 14 – 18 · ${visits.length} walkthroughs grouped by corridor`} />
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-3">
         <section className="mx-6 grid grid-cols-3 gap-2">
           {[
@@ -102,13 +102,13 @@ export function RouteDrawer({ onClose }: { onClose: () => void }) {
           </>
         ) : preview ? (
           <>
-            <Btn size="md" variant="ghost" className="-ml-2 mr-auto" onClick={() => setPreview(false)}>Keep Current</Btn>
-            <Btn size="md" variant="dark" onClick={() => { tightenRoute(true); toast(`Route tightened · ${tight} min windshield · new times ready to confirm`); }}>Apply Route</Btn>
+            <Btn size="md" variant="ghost" className="-ml-2 mr-auto" onClick={() => setPreview(false)}>Keep current</Btn>
+            <Btn size="md" variant="dark" onClick={() => { tightenRoute(true); toast(`Route tightened · ${tight} min windshield · new times ready to confirm`); }}>Apply route</Btn>
           </>
         ) : (
           <>
             <p className="num mr-auto text-xs text-muted">Previews first. Nothing moves until you apply.</p>
-            <Btn size="md" variant="dark" onClick={() => setPreview(true)}>Tighten Route</Btn>
+            <Btn size="md" variant="dark" onClick={() => setPreview(true)}>Tighten route</Btn>
           </>
         )}
       </footer>

@@ -12,8 +12,8 @@ import { buildClients, buildWork, type WorkFilter } from "./work";
 export type { ClientNote, LeadContact, ResolvedFix, SlotFill } from "./persist";
 
 export type Mode = "owner" | "crew";
-export type View = "home" | "clients" | "schedule" | "jobs" | "reports" | "growth";
-export type ReportKey = "pnl" | "type" | "crews" | "gate" | "iron";
+export type View = "home" | "clients" | "estimates" | "schedule" | "jobs" | "equipment" | "reports" | "growth" | "settings";
+export type ReportKey = "pnl" | "costing" | "crews" | "type" | "iron" | "gate";
 export type QueueTab = "needs" | "sent" | "unpaid";
 
 /** A one-shot hint handed to the screen being navigated to. */
@@ -24,6 +24,10 @@ export interface Intent {
   report?: ReportKey;
   /** Open the slot picker on this empty crew-day. */
   fillSlot?: { crew: CrewId; day: number };
+  /** Open this client in the Clients master-detail. */
+  clientId?: string;
+  /** Open Growth on this tab. */
+  growthTab?: "leads" | "reviews" | "automations";
 }
 
 export type DrawerState = { type: "job"; id: string; nudge?: boolean } | { type: "client"; id: string } | null;
@@ -253,7 +257,9 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
     timers.current.push(setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200));
   }, []);
 
-  const go = useCallback((view: View, intent?: Intent) => {
+  const go = useCallback((to: View, intent?: Intent) => {
+    // Leads and open quotes live on Estimates now; old deep links into Jobs land there.
+    const view = to === "jobs" && (intent?.jobsFilter === "leads" || intent?.jobsFilter === "quoted") ? "estimates" : to;
     setMode("owner");
     setDrawer(null);
     setNav((n) => ({ view, intent: intent ?? null, key: n.key + 1 }));

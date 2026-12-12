@@ -2,264 +2,220 @@
 
 import { useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight } from "lucide-react";
-import { COLLECTED_7D, DAYS, EQUIPMENT, MONTHLY_TREND, SCORE_ROWS, TODAY, WEEKLY_TREND, equipName, hrs, lastName, pct, pct0, usd, type EquipId, type Job, type TrendPoint } from "@/lib/data";
+import { ArrowUpRight, CalendarDays, CalendarPlus, Check, ChevronDown, ChevronRight, CloudSun, FilePenLine, Route, Timer, TriangleAlert } from "lucide-react";
+import { CREWS, DAYS, SCORE_ROWS, SHOP_LATLNG, SITE_LATLNG, TODAY, WEATHER, WEEKLY_TREND, dayRoute, equipName, lastName, pct, pct0, slug, usd, type EquipId, type Job } from "@/lib/data";
 import { WEEK, boardJobs, openLeads } from "@/lib/insights";
 import { useConflict, useOnsiteMinutes, useOverruns, useStore, useWork } from "@/lib/store";
-import { backlogOf, kUsd, openDays, readyToSchedule, total, unpaidWork, unsignedQuotes } from "@/lib/work";
-import { Grow, TREND_COLORS, TrendBars } from "./charts";
-import { AnimatedNumber, Btn, CARD, CREW_BG, DrawnCheck, EASE, LiveDot, Rise, Stagger, Tabs, TextAction, cx } from "./ui";
+import { backlogOf, openDays, readyToSchedule, total, unpaidWork } from "@/lib/work";
+import { MapCard, type MapPin } from "./MapCard";
+import { Btn, CARD, CREW_BG, CREW_TEXT, CrewAvatar, EASE, IconTile, KpiStrip, LiveDot, Meter, Photo, Rise, Stagger, TextAction, UTabs, cx, type Kpi } from "./ui";
 
-// ── Financial hero ───────────────────────────────────────────
-
-type Period = "7d" | "30d" | "ytd";
-
-const PERIODS: { key: Period; label: string }[] = [
-  { key: "7d", label: "7D" },
-  { key: "30d", label: "30D" },
-  { key: "ytd", label: "YTD" },
-];
-
-const sumOf = (rows: TrendPoint[], k: "revenue" | "net") => rows.reduce((s, r) => s + r[k], 0);
-const last4 = WEEKLY_TREND.slice(-4);
-const prior4 = WEEKLY_TREND.slice(-8, -4);
-const beforeThisWeek = WEEKLY_TREND.slice(-5, -1);
-
-/** `active` is how many of the trailing bars the headline figures cover; earlier bars are context and sit back. */
-const STATS: Record<Period, { series: TrendPoint[]; unit: "week" | "month"; active: number; revenue: number; net: number; delta: number; versus: string; perHr: number }> = {
-  "7d": {
-    series: WEEKLY_TREND.slice(-8),
-    unit: "week",
-    active: 1,
-    revenue: WEEK.revenue,
-    net: WEEK.net,
-    delta: WEEK.revenue / (sumOf(beforeThisWeek, "revenue") / beforeThisWeek.length) - 1,
-    versus: "vs 4-wk avg",
-    perHr: WEEK.net / WEEK.actual,
-  },
-  "30d": {
-    series: WEEKLY_TREND,
-    unit: "week",
-    active: 4,
-    revenue: sumOf(last4, "revenue"),
-    net: sumOf(last4, "net"),
-    delta: sumOf(last4, "revenue") / sumOf(prior4, "revenue") - 1,
-    versus: "vs prior 30 days",
-    perHr: 52,
-  },
-  ytd: {
-    series: MONTHLY_TREND,
-    unit: "month",
-    active: MONTHLY_TREND.length,
-    revenue: sumOf(MONTHLY_TREND, "revenue"),
-    net: sumOf(MONTHLY_TREND, "net"),
-    delta: 0.09,
-    versus: "vs last year",
-    perHr: 50,
-  },
+const FULL_DAY = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday"];
+const hrsWord = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(1)} ${n === 1 ? "hr" : "hrs"}`;
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+/** `9:30a` → `9:30` + `AM`. Anything without a clock time is shown as it is. */
+const clockParts = (t: string) => {
+  const m = /^(\d+:\d+)([ap])$/.exec(t);
+  return m ? { time: m[1], half: m[2] === "a" ? "AM" : "PM" } : { time: t, half: "" };
 };
 
-const headline = (n: number) => (n >= 1_000_000 ? `$${(n / 1_000_000).toFixed(2)}M` : usd(n));
+// ── Greeting ─────────────────────────────────────────────────
 
-function FinancialHero() {
-  const { go } = useStore();
-  const [period, setPeriod] = useState<Period>("7d");
-  const s = STATS[period];
-
+function Greeting() {
   return (
-    <Rise label="Revenue and net profit" className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] bg-rail p-5 text-white">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="whitespace-nowrap text-[13px] font-medium text-sage">Revenue &amp; Real Net Profit <span className="text-sage/60">· after overhead</span></h2>
-        <div className="flex items-center gap-2">
-          <Tabs<Period> dark label="Timeframe" value={period} onChange={setPeriod} items={PERIODS} />
-          <button
-            onClick={() => go("reports", { report: "pnl" })}
-            aria-label="Open Weekly P&L"
-            title="Open Weekly P&L"
-            className="grid size-[34px] place-items-center rounded-lg bg-white/[0.07] text-sage transition-colors hover:bg-white/[0.14] hover:text-white"
-          >
-            <ArrowUpRight className="size-4" />
-          </button>
-        </div>
+    <Rise label="Today" className="flex min-h-[40px] items-center justify-between gap-6">
+      <div className="flex min-w-0 items-center gap-7">
+        <h1 className="whitespace-nowrap text-[28px] font-semibold leading-8 tracking-[-0.02em] text-ink">Good morning, Wade</h1>
+        <p className="num flex items-center gap-2.5 whitespace-nowrap text-sm text-muted">
+          <CloudSun className="size-6 shrink-0 text-gold" strokeWidth={1.75} aria-hidden />
+          <span className="font-semibold text-ink">{WEATHER.temp}°F</span>
+          <span>{WEATHER.sky} · Wind {WEATHER.wind} mph</span>
+        </p>
       </div>
-
-      <div className="mt-3 flex items-end gap-12">
-        <div>
-          <p className="flex items-center gap-2 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.07em] text-mist/80">
-            <span className="size-2 rounded-[2px]" style={{ background: TREND_COLORS.revenue }} />Revenue
-          </p>
-          <p className="mt-2 flex items-baseline gap-2.5 whitespace-nowrap">
-            <AnimatedNumber value={s.revenue} format={headline} className="text-[34px] font-semibold leading-none tracking-tight" />
-            <span className="num text-[13px] font-medium text-sage">+{Math.round(s.delta * 100)}% <span className="font-normal text-sage/60">{s.versus}</span></span>
-          </p>
-        </div>
-        <div>
-          <p className="flex items-center gap-2 whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.07em] text-mist/80">
-            <span className="size-2 rounded-[2px]" style={{ background: TREND_COLORS.net }} />Real Net Profit
-          </p>
-          <p className="mt-2 flex items-baseline gap-2.5 whitespace-nowrap">
-            <AnimatedNumber value={s.net} format={headline} className="text-[34px] font-semibold leading-none tracking-tight" />
-            <span className="num text-[13px] font-medium text-sage">{pct(s.net / s.revenue)} <span className="font-normal text-sage/60">net · {usd(s.perHr)}/crew-hr</span></span>
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-4 min-h-0 flex-1">
-        <TrendBars key={period} data={s.series} unit={s.unit} active={s.active} />
-      </div>
+      <p className="num flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 text-[13px] font-semibold text-ink shadow-card">
+        <CalendarDays className="size-4 text-muted" strokeWidth={1.75} aria-hidden />
+        {TODAY.long}
+        <ChevronDown className="ml-1 size-4 text-muted" aria-hidden />
+      </p>
     </Rise>
   );
 }
 
-// ── Today & tomorrow, with live crew progress inline ─────────
+// ── The four figures ─────────────────────────────────────────
 
-const IRON_SHORT: Record<EquipId, string> = { bucket: "Bucket", spider: "Spider Lift", chipper: "Chipper", skid: "Skid", grinder: "Grinder" };
+const prior4 = WEEKLY_TREND.slice(-5, -1);
+const REV_DELTA = WEEK.revenue / (prior4.reduce((s, w) => s + w.revenue, 0) / prior4.length) - 1;
 
-/** `Bucket · Chipper · Skid`: quiet text, red only on a double-booked machine. */
-function IronText({ ids, hot }: { ids: EquipId[]; hot: (e: EquipId) => boolean }) {
-  if (ids.length === 0) return <>Hand tools</>;
+function Figures() {
+  const { go, jobs } = useStore();
+  const { work } = useWork();
+  const backlog = backlogOf(jobs);
+  const unpaid = unpaidWork(work);
+  const overdue = unpaid.filter((w) => w.overdue).length;
+  const owed = total(unpaid);
+  const items: Kpi[] = [
+    {
+      label: "Last week’s revenue",
+      value: usd(WEEK.revenue),
+      sub: (
+        <>
+          <span className={cx("inline-flex h-5 items-center gap-0.5 rounded-md px-1.5 font-semibold", REV_DELTA >= 0 ? "bg-tint text-emerald" : "bg-danger-tint text-over")}>
+            <ArrowUpRight className={cx("size-3", REV_DELTA < 0 && "rotate-90")} strokeWidth={2.5} />{Math.abs(Math.round(REV_DELTA * 100))}%
+          </span>
+          vs. 4-week avg.
+        </>
+      ),
+      spark: { data: WEEKLY_TREND.map((w) => w.revenue) },
+      onClick: () => go("reports", { report: "pnl" }),
+    },
+    { label: "Last week’s net profit", value: usd(WEEK.net), sub: `${pct(WEEK.net / WEEK.revenue)} net margin`, spark: { data: WEEKLY_TREND.map((w) => w.net) }, onClick: () => go("reports", { report: "pnl" }) },
+    { label: "Booked work", value: usd(backlog.value), sub: `${backlog.days.A + backlog.days.B} crew-days ahead`, spark: { data: [31, 33, 32, 36, 35, 39, 41, 40, 44, 43, 46, backlog.value / 1000], tone: "sky" }, onClick: () => go("schedule") },
+    { label: "Outstanding", value: usd(owed), sub: overdue ? `${plural(overdue, "overdue invoice")}` : owed ? "Nothing overdue" : "Every invoice paid", spark: { data: [9.6, 9.9, 8.8, 9.2, 8.1, 8.5, 7.4, 7.8, 6.9, 7.2, 6.4, owed / 1000], tone: "orange" }, onClick: () => go("jobs", { jobsFilter: "unpaid" }) },
+  ];
   return (
-    <>
-      {ids.map((e, i) => (
-        <span key={e}>
-          {i > 0 && " · "}
-          <span title={equipName(e)} className={hot(e) ? "font-semibold text-over" : undefined}>{IRON_SHORT[e]}</span>
-        </span>
-      ))}
-    </>
+    <Rise>
+      <KpiStrip label="Money at a glance" items={items} />
+    </Rise>
   );
 }
 
-function ScheduleRow({ job, live, hot, onOpen }: { job: Job; live?: boolean; hot: (e: EquipId) => boolean; onOpen: (id: string) => void }) {
+// ── Field operations: the map, then today and tomorrow ───────
+
+function CrewRow({ job, live, hot, onOpen }: { job: Job; live: boolean; hot: EquipId[]; onOpen: (id: string) => void }) {
   const onsite = job.status === "onsite";
   const min = useOnsiteMinutes(onsite ? job : undefined);
   const on = min / 60;
   const done = job.status === "complete";
   const over = onsite && on > job.hours;
-  const frac = done ? 1 : onsite ? Math.min(1, on / job.hours) : 0;
 
   return (
-    <button onClick={() => onOpen(job.id)} className="flex w-full items-center gap-3 rounded-md px-2 py-1.5 text-left transition-colors duration-150 hover:bg-canvas">
-      <span className={cx("h-9 w-[3px] shrink-0 rounded-[1px]", CREW_BG[job.crew])} />
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px] leading-tight">
-          <span className="font-semibold">{lastName(job.customer.name)}</span>
-          <span className="text-faint"> · Crew {job.crew} · </span>
-          <span className="text-muted">{job.title}</span>
+    <li className="border-t border-line first:border-t-0">
+      <button onClick={() => onOpen(job.id)} className="grid w-full grid-cols-[150px_minmax(0,1fr)_112px_76px_16px] items-center gap-4 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-canvas/70" data-testid={`ops-row-${job.id}`}>
+        <span className="flex min-w-0 items-center gap-3">
+          <CrewAvatar crew={job.crew} />
+          <span className="min-w-0 leading-tight">
+            <span className={cx("block whitespace-nowrap text-sm font-semibold", CREW_TEXT[job.crew])}>Crew {job.crew}</span>
+            <span className="mt-1 block truncate text-xs text-muted">{CREWS[job.crew].foreman}</span>
+          </span>
         </span>
-        <span className="mt-1 block truncate text-xs leading-tight text-faint"><IronText ids={job.equipment} hot={hot} /></span>
-      </span>
-      <span className="num w-[132px] shrink-0 text-right">
-        {live ? (
-          <>
-            <span className="flex items-center justify-end gap-1.5 whitespace-nowrap text-[13px] leading-tight">
-              {done ? (
-                <span className="font-semibold text-leaf">Done · {hrs(job.actualHrs ?? job.hours)}</span>
-              ) : onsite ? (
-                <>
-                  <LiveDot className="!size-1.5 text-[#22A55B]" />
-                  <span className="text-xs text-muted">On-site</span>
-                  <span><span className={cx("font-semibold", over ? "text-over" : "text-ink")}>{on.toFixed(1)}h</span><span className="text-muted"> / {hrs(job.hours)}</span></span>
-                </>
+        <span className="flex min-w-0 items-center gap-3.5">
+          <Photo client={job.customer.name} kind={job.pins[0]?.kind} className="size-12" />
+          <span className="min-w-0 leading-tight">
+            <span className="block truncate text-sm font-semibold text-ink">{job.customer.name}</span>
+            <span className="mt-1 block truncate text-[13px] text-muted">{job.title}</span>
+          </span>
+        </span>
+        <span className="num min-w-0 leading-tight">
+          {done ? (
+            <>
+              <span className="block whitespace-nowrap text-[13px] font-semibold text-emerald">Done · {hrsWord(job.actualHrs ?? job.hours)}</span>
+              <Meter frac={1} tone={CREW_BG[job.crew]} className="mt-2" />
+            </>
+          ) : onsite ? (
+            <>
+              <span className="flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-ink">
+                <LiveDot className={cx("!size-1.5", over ? "text-conflict" : CREW_TEXT[job.crew])} />
+                <span><span className={cx(over && "font-semibold text-over")}>{on.toFixed(1)}</span> / {hrsWord(job.hours)}</span>
+              </span>
+              <span role="img" aria-label={`${Math.round(Math.min(1, on / job.hours) * 100)}% of quoted hours used`}>
+                <Meter frac={on / job.hours} tone={over ? "bg-conflict" : CREW_BG[job.crew]} className="mt-2" />
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="block whitespace-nowrap text-[13px] font-medium text-ink">{job.status === "enroute" ? <span className="text-amber-ink">En route</span> : live ? "7:30 AM" : `${hrsWord(job.hours)} est.`}</span>
+              {hot.length > 0 ? (
+                <span className="mt-1 flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-over" title={`${hot.map(equipName).join(", ")} is double-booked this day`}>
+                  <TriangleAlert className="size-3 shrink-0" strokeWidth={2.25} />{equipName(hot[0])}
+                </span>
               ) : (
-                <span className="text-muted">{job.status === "enroute" ? <span className="font-medium text-amber-ink">En route</span> : "7:30 AM"} · {hrs(job.hours)}</span>
+                <span className="mt-1 block whitespace-nowrap text-xs text-muted">{live ? `${hrsWord(job.hours)} est.` : "7:30 AM start"}</span>
               )}
-            </span>
-            <span className="mt-2 block h-[3px] overflow-hidden rounded-[1px] bg-pill" role="img" aria-label={`${Math.round(frac * 100)}% of quoted hours used`}>
-              <Grow frac={frac} delay={0.15} className={over ? "bg-conflict" : CREW_BG[job.crew]} />
-            </span>
-          </>
-        ) : (
-          <>
-            <span className="block whitespace-nowrap text-[13px] leading-tight text-muted">7:30 AM</span>
-            <span className="mt-1 block whitespace-nowrap text-xs leading-tight text-faint">{hrs(job.hours)} · {usd(job.price)}</span>
-          </>
-        )}
-      </span>
-    </button>
+            </>
+          )}
+        </span>
+        <span className="num whitespace-nowrap text-right text-[15px] font-semibold text-ink">{usd(job.price)}</span>
+        <ChevronRight className="size-4 text-faint" aria-hidden />
+      </button>
+    </li>
   );
 }
 
-function DayLabel({ children }: { children: ReactNode }) {
-  return <p className="num px-2 pb-0.5 pt-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">{children}</p>;
-}
+type DayTab = "today" | "tomorrow";
 
-function TodaySchedule({ today, tomorrow }: { today: Job[]; tomorrow: Job[] }) {
-  const { go, openJob } = useStore();
+function FieldOperations({ today, tomorrow }: { today: Job[]; tomorrow: Job[] }) {
+  const { go, openJob, openClient, visits } = useStore();
   const { conflicts } = useConflict();
-  const next = DAYS[TODAY.dayIndex + 1];
-  const using = (e: EquipId) => today.find((x) => x.status !== "complete" && x.equipment.includes(e));
-  const deployed = EQUIPMENT.filter((e) => using(e.id)).length;
-  const onsite = today.filter((j) => j.status === "onsite").length;
+  const [tab, setTab] = useState<DayTab>("today");
+  const rows = tab === "today" ? today : tomorrow;
+  const day = TODAY.dayIndex + (tab === "today" ? 0 : 1);
+  const onsite = today.filter((j) => j.status === "onsite");
+
+  // A site with no surveyed position sits a few blocks off the shop, stable per name.
+  const at = (name: string): [number, number] => {
+    const known = SITE_LATLNG[name];
+    if (known) return known;
+    const h = [...name].reduce((s, ch) => (s * 31 + ch.charCodeAt(0)) % 9973, 7);
+    return [SHOP_LATLNG[0] + ((h % 61) - 30) / 2400, SHOP_LATLNG[1] + (((h >> 3) % 61) - 30) / 1900];
+  };
+  const pins: MapPin[] = [
+    ...dayRoute(visits, TODAY.dayIndex).map((v, i): MapPin => {
+      const [lat, lng] = at(v.client);
+      return { key: `visit-${v.id}`, kind: "visit", label: String(i + 1), color: "#E07A2E", lat, lng, title: `Estimate visit ${i + 1}: ${v.client}, ${clockParts(v.time).time} ${clockParts(v.time).half}`, onClick: () => openClient(slug(v.client)) };
+    }),
+    ...today.filter((j) => j.status === "onsite" || j.status === "enroute").map((j): MapPin => {
+      const [lat, lng] = at(j.customer.name);
+      return { key: `crew-${j.id}`, kind: "crew", label: `Crew ${j.crew}`, color: j.crew === "A" ? "#146C43" : "#3D68AD", lat, lng, title: `Crew ${j.crew} at ${j.customer.name}, ${j.customer.address}`, onClick: () => openJob(j.id) };
+    }),
+  ];
 
   return (
-    <Rise label="Today and tomorrow" className={cx(CARD, "flex max-h-[56%] min-h-0 shrink-0 flex-col")}>
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-5">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight">Today &amp; Tomorrow</h2>
-          <span className="num whitespace-nowrap text-xs text-faint">{onsite} of 2 crews on-site</span>
+    <Rise label="Field operations" className={cx(CARD, "overflow-hidden")}>
+      <div className="flex h-14 items-center justify-between gap-4 px-5">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Field operations</h2>
+          <span className={cx("num inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold", onsite.length ? "bg-tint text-emerald" : "bg-pill/70 text-muted")}>
+            {onsite.length > 0 ? <LiveDot className="!size-1.5" /> : <span className="size-1.5 rounded-full bg-current" />}
+            {plural(onsite.length, "crew")} on site
+          </span>
         </div>
-        <TextAction onClick={() => go("schedule")}>Full week</TextAction>
+        <TextAction onClick={() => go("schedule")}>Open schedule</TextAction>
       </div>
 
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto px-3 pb-1">
-        <DayLabel>Today · {TODAY.short} {TODAY.date}</DayLabel>
-        {today.map((j) => <ScheduleRow key={j.id} job={j} live hot={() => false} onOpen={openJob} />)}
-        {today.length === 0 && <p className="px-2 py-2 text-[13px] text-muted">Nothing booked.</p>}
-        {next && tomorrow.length > 0 && (
-          <>
-            <DayLabel>Tomorrow · {next.short} {next.date}</DayLabel>
-            {tomorrow.map((j) => (
-              <ScheduleRow key={j.id} job={j} hot={(e) => conflicts.some((c) => c.equip === e && c.day === j.day)} onOpen={openJob} />
-            ))}
-          </>
-        )}
-      </div>
+      <MapCard pins={pins} className="border-y border-line" />
 
-      <p className="num flex h-10 shrink-0 items-center gap-2.5 overflow-hidden whitespace-nowrap border-t border-line px-5 text-xs">
-        <span className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">Iron Yard</span>
-        <span className="font-semibold text-ink">{deployed}/{EQUIPMENT.length} out</span>
-        <span className="min-w-0 truncate text-faint">
-          {EQUIPMENT.map((e, i) => {
-            const j = using(e.id);
-            return (
-              <span key={e.id} title={j ? `${e.name} · Crew ${j.crew} @ ${lastName(j.customer.name)}` : `${e.name} · in the yard`}>
-                {i > 0 && " · "}
-                <span className={j ? "text-ink" : undefined}>{IRON_SHORT[e.id]}</span> {j ? <span className="text-muted">{j.crew}</span> : "yard"}
-              </span>
-            );
-          })}
-        </span>
-      </p>
+      <UTabs<DayTab>
+        label="Day"
+        className="px-5 pt-1"
+        value={tab}
+        onChange={setTab}
+        items={[{ key: "today", label: "Today", count: today.length }, { key: "tomorrow", label: "Tomorrow", count: tomorrow.length }]}
+        right={<span className="num whitespace-nowrap text-[13px] text-muted" data-testid="ops-scheduled">{usd(rows.reduce((s, j) => s + j.price, 0))} scheduled</span>}
+      />
+      <ul>
+        {rows.map((j) => (
+          <CrewRow key={j.id} job={j} live={tab === "today"} hot={tab === "today" ? [] : j.equipment.filter((e) => conflicts.some((c) => c.equip === e && c.day === day))} onOpen={openJob} />
+        ))}
+        {rows.length === 0 && <li className="px-5 py-8 text-center text-[13px] text-muted">Nothing booked {tab === "today" ? "today" : `for ${DAYS[day]?.short ?? "tomorrow"}`}.</li>}
+      </ul>
     </Rise>
   );
 }
 
 // ── Needs attention ──────────────────────────────────────────
 
-/** One borderless row: a flat status mark, a title, one line of quiet metadata, one action. */
-function FeedRow({ dot, done, title, meta, action }: { dot?: string; done?: boolean; title: string; meta: ReactNode; action: ReactNode }) {
+type Tone = "red" | "amber" | "blue" | "violet";
+
+/** One row: a soft tinted icon, a title, one quiet line, one action. A cleared item swaps to a green tick. */
+function AttentionRow({ tone, icon, done, title, meta, action }: { tone?: Tone; icon?: ReactNode; done?: boolean; title: string; meta: ReactNode; action: ReactNode }) {
   return (
     <li className="overflow-hidden border-t border-line first:border-t-0">
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={done ? "done" : "open"}
-          className="flex items-center gap-3 px-5 py-3.5"
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -6 }}
-          transition={{ duration: 0.18, ease: EASE }}
-        >
-          {done ? (
-            <DrawnCheck />
-          ) : (
-            <span className="grid size-5 shrink-0 place-items-center">
-              <span className={cx("size-2 rounded-[2px]", dot)} />
-            </span>
-          )}
-          <div className="min-w-0 flex-1">
-            <p className={cx("num truncate text-[13px] font-semibold leading-tight", done && "text-leaf")}>{title}</p>
-            <p className="num mt-1 truncate text-xs leading-tight text-muted">{meta}</p>
+        <motion.div key={done ? "done" : "open"} className="flex items-center gap-3.5 py-3.5" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: EASE }}>
+          <IconTile tone={done ? "green" : tone}>{done ? <Check strokeWidth={2.5} /> : icon}</IconTile>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className={cx("num truncate text-sm font-semibold", done ? "text-emerald" : "text-ink")}>{title}</p>
+            <p className="num mt-1 truncate text-[13px] text-muted">{meta}</p>
           </div>
           {action}
         </motion.div>
@@ -267,6 +223,8 @@ function FeedRow({ dot, done, title, meta, action }: { dot?: string; done?: bool
     </li>
   );
 }
+
+const ACTION = "min-w-[74px]";
 
 function NeedsAttention() {
   const { quotedLeadIds, leads: allLeads, go, jobs, slotFill, openJob } = useStore();
@@ -279,122 +237,123 @@ function NeedsAttention() {
   const vance = SCORE_ROWS.find((r) => r.id === "s5")!;
   const overruns = useOverruns();
   const openCount = overruns.length + (conflict ? 1 : 0) + (gap ? 1 : 0) + (leads.length ? 1 : 0) + 1;
+  const when = (d: number) => (d === TODAY.dayIndex ? "Today" : d === TODAY.dayIndex + 1 ? "Tomorrow" : FULL_DAY[d]);
 
   return (
-    <Rise label="Needs attention" className={cx(CARD, "flex min-h-0 flex-col")}>
-      <div className="flex h-12 shrink-0 items-center justify-between gap-3 px-5">
-        <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight">Needs Attention</h2>
-        <span className="num whitespace-nowrap text-xs text-faint">{openCount} open</span>
+    <Rise label="Needs attention" className={CARD}>
+      <div className="flex h-14 items-center gap-3 px-5">
+        <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Needs attention</h2>
+        <span className="num grid h-6 min-w-6 place-items-center rounded-md bg-pill/80 px-1.5 text-xs font-semibold text-muted" data-testid="attention-count">{openCount}</span>
       </div>
-      <ul className="thin-scroll min-h-0 overflow-y-auto border-t border-line">
+      <ul className="border-t border-line px-5">
         {overruns.map((o) => (
-          <FeedRow
+          <AttentionRow
             key={o.job.id}
-            dot="bg-conflict"
-            title={`${lastName(o.job.customer.name)} over 120% · ${o.hours.toFixed(1)}h of ${hrs(o.job.hours)} quoted`}
-            meta={<><span className="font-medium text-over">Overrun flag · {Math.round(o.ratio * 100)}% of quote</span> · Crew {o.job.crew} · geofence hours</>}
-            action={<Btn size="xs" variant="dark" onClick={() => openJob(o.job.id)}>Open</Btn>}
+            tone="red"
+            icon={<Timer />}
+            title={`${lastName(o.job.customer.name)} is over 120% of quote`}
+            meta={<><span className="font-medium text-over">{o.hours.toFixed(1)} of {hrsWord(o.job.hours)}</span> · Crew {o.job.crew} · {Math.round(o.ratio * 100)}%</>}
+            action={<Btn size="md" className={ACTION} onClick={() => openJob(o.job.id)}>Open</Btn>}
           />
         ))}
+
         {conflict ? (
-          <FeedRow
-            dot="bg-conflict"
-            title={`${equipName(conflict.equip)} conflict · ${DAYS[conflict.day].short}`}
-            meta={`${usd(conflict.jobs.reduce((s, j) => s + j.price, 0))} · ${conflict.jobs.map((j) => lastName(j.customer.name)).join(" & ")}`}
-            action={fix ? <Btn size="xs" variant="dark" onClick={resolve}>Auto-swap</Btn> : <Btn size="xs" onClick={() => go("schedule", { conflict: true })}>Resolve</Btn>}
+          <AttentionRow
+            tone="red"
+            icon={<TriangleAlert />}
+            title={`${equipName(conflict.equip)} ${conflict.maintenance ? "in the shop" : "double-booked"}`}
+            meta={`${when(conflict.day)} · ${conflict.jobs.map((j) => lastName(j.customer.name)).join(" and ")}`}
+            action={<Btn size="md" variant="dark" className={ACTION} onClick={fix ? resolve : () => go("schedule", { conflict: true })}>Resolve</Btn>}
           />
         ) : (
-          <FeedRow
+          <AttentionRow
             done
-            title={resolvedFix ? "Spider Lift cleared" : "No iron conflicts"}
+            title={resolvedFix ? "Equipment conflict cleared" : "No equipment conflicts"}
             meta={resolvedFix ? `Crew ${resolvedFix.crew} · ${DAYS[resolvedFix.from].short} ⇄ ${DAYS[resolvedFix.to].short}` : "All week"}
-            action={resolvedFix ? <Btn size="xs" variant="ghost" onClick={undo}>Undo</Btn> : <Btn size="xs" variant="ghost" onClick={() => go("schedule")}>View</Btn>}
+            action={resolvedFix ? <Btn size="md" variant="ghost" className={ACTION} onClick={undo}>Undo</Btn> : <Btn size="md" variant="ghost" className={ACTION} onClick={() => go("schedule")}>View</Btn>}
           />
         )}
 
         {gap ? (
-          <FeedRow
-            dot="bg-gold"
-            title={`Crew ${gap.crew} open ${DAYS[gap.day].short} ${DAYS[gap.day].date}`}
-            meta={`${usd(gap.gap)}/day gap · ${ready ? `${ready} signed ready` : "nothing signed yet"}`}
-            action={<Btn size="xs" onClick={() => go("schedule", { fillSlot: { crew: gap.crew, day: gap.day } })}>Fill Slot</Btn>}
+          <AttentionRow
+            tone="amber"
+            icon={<CalendarPlus />}
+            title={`Crew ${gap.crew} is open ${FULL_DAY[gap.day]}`}
+            meta={ready ? `${plural(ready, "approved job")} ready to schedule` : `${usd(gap.gap)} open · nothing approved yet`}
+            action={<Btn size="md" className={ACTION} onClick={() => go("schedule", { fillSlot: { crew: gap.crew, day: gap.day } })}>Fill slot</Btn>}
           />
         ) : (
-          <FeedRow
+          <AttentionRow
             done
-            title={slotFill ? `${DAYS[slotFill.day].short} ${DAYS[slotFill.day].date} filled · Crew ${slotFill.crew}` : "Both crews booked all week"}
+            title={slotFill ? `${FULL_DAY[slotFill.day]} filled · Crew ${slotFill.crew}` : "Both crews booked all week"}
             meta={slotFill ? `${lastName(slotFill.client)} · ${slotFill.jobId}` : "No open days"}
-            action={slotFill ? <Btn size="xs" variant="ghost" onClick={() => openJob(slotFill.jobId)}>View</Btn> : <Btn size="xs" variant="ghost" onClick={() => go("schedule")}>View</Btn>}
+            action={slotFill ? <Btn size="md" variant="ghost" className={ACTION} onClick={() => openJob(slotFill.jobId)}>View</Btn> : <Btn size="md" variant="ghost" className={ACTION} onClick={() => go("schedule")}>View</Btn>}
           />
         )}
 
         {leads.length ? (
-          <FeedRow
-            dot="bg-orange"
-            title={`${leads.length} ${leads.length === 1 ? "lead" : "leads"} awaiting quote`}
-            meta={`${usd(leadValue)} · newest ${leads[0].received}`}
-            action={<Btn size="xs" onClick={() => go("jobs", { jobsFilter: "leads" })}>Quote</Btn>}
+          <AttentionRow
+            tone="blue"
+            icon={<FilePenLine />}
+            title={`${leads.length} ${leads.length === 1 ? "lead needs an estimate" : "leads need estimates"}`}
+            meta={`${usd(leadValue)} in potential work`}
+            action={<Btn size="md" className={ACTION} onClick={() => go("estimates")}>Review</Btn>}
           />
         ) : (
-          <FeedRow done title="Every lead quoted" meta="Inbox zero" action={<Btn size="xs" variant="ghost" onClick={() => go("jobs", { jobsFilter: "quoted" })}>View</Btn>} />
+          <AttentionRow done title="Every lead has an estimate" meta="Inbox zero" action={<Btn size="md" variant="ghost" className={ACTION} onClick={() => go("estimates")}>View</Btn>} />
         )}
 
-        <FeedRow
-          dot="bg-gold"
-          title={`${vance.customer} Oak · ${hrs(vance.actualHrs - vance.quotedHrs)} overrun`}
-          meta={<><span className="font-medium text-over">{pct0(vance.net / vance.revenue)} net margin</span> · Crew {vance.crew}</>}
-          action={<Btn size="xs" onClick={() => go("reports", { scoreRow: vance.id })}>Inspect</Btn>}
+        <AttentionRow
+          tone="violet"
+          icon={<Timer />}
+          title={`${vance.customer} ran ${vance.actualHrs - vance.quotedHrs} hours over`}
+          meta={<>{pct0(vance.net / vance.revenue)} net margin · Crew {vance.crew}</>}
+          action={<Btn size="md" className={ACTION} onClick={() => go("reports", { scoreRow: vance.id })}>Inspect</Btn>}
         />
       </ul>
     </Rise>
   );
 }
 
-// ── Cash & backlog strip ─────────────────────────────────────
+// ── Estimate visits ──────────────────────────────────────────
 
-function CashStrip() {
-  const { paidIds, go, jobs } = useStore();
-  const { work } = useWork();
-  const unpaid = unpaidWork(work);
-  const overdue = unpaid.filter((w) => w.overdue);
-  const collected = COLLECTED_7D + work.filter((w) => paidIds.includes(w.id)).reduce((s, w) => s + w.value, 0);
-  const backlog = backlogOf(jobs);
-  const unsigned = unsignedQuotes(work);
-  const cells: { key: string; value: number; format?: (n: number) => string; label: ReactNode; open: () => void }[] = [
-    { key: "collected", value: collected, label: "Collected · 7 days", open: () => go("jobs", { jobsFilter: "completed" }) },
-    {
-      key: "unpaid",
-      value: total(unpaid),
-      label: <>Unpaid{overdue.length > 0 && <span className="font-medium text-over"> · {overdue.length} overdue</span>}</>,
-      open: () => go("jobs", { jobsFilter: "unpaid" }),
-    },
-    { key: "backlog", value: backlog.value, format: kUsd, label: `Backlog · ${backlog.days.A + backlog.days.B} crew-days`, open: () => go("schedule") },
-    { key: "unsigned", value: total(unsigned), format: kUsd, label: `Unsigned quotes · ${unsigned.length} out`, open: () => go("jobs", { jobsFilter: "quoted" }) },
-  ];
-
+function EstimateVisits() {
+  const { visits, go, openClient, leads } = useStore();
+  const stops = dayRoute(visits, TODAY.dayIndex);
   return (
-    <Rise label="Cash and backlog" className={cx(CARD, "shrink-0")}>
-      <div className="flex h-11 items-center justify-between gap-3 px-5">
-        <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight">Cash &amp; Backlog</h2>
-        <TextAction onClick={() => go("jobs", { jobsFilter: "unpaid" })}>View Unpaid</TextAction>
+    <Rise label="Estimate visits" className={CARD}>
+      <div className="flex h-14 items-center justify-between gap-3 px-5">
+        <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Estimate visits</h2>
+        <button onClick={() => go("schedule")} className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px] font-semibold text-emerald">
+          <span className="underline-offset-4 group-hover:underline">View route</span>
+          <Route className="size-4" strokeWidth={1.9} aria-hidden />
+        </button>
       </div>
-      <div className="grid grid-cols-2 border-t border-line">
-        {cells.map((c, i) => (
-          <button
-            key={c.key}
-            onClick={c.open}
-            className={cx("min-w-0 px-5 py-3 text-left transition-colors duration-150 hover:bg-canvas", i % 2 === 1 && "border-l border-line", i > 1 && "border-t border-line", i === 2 && "rounded-bl-[9px]", i === 3 && "rounded-br-[9px]")}
-          >
-            <AnimatedNumber value={c.value} format={c.format} className="block text-lg font-semibold leading-none tracking-tight" />
-            <span className="num mt-1.5 block truncate text-xs leading-none text-muted">{c.label}</span>
-          </button>
-        ))}
-      </div>
+      <ul className="border-t border-line px-5">
+        {stops.map((v) => {
+          const t = clockParts(v.time);
+          const lead = leads.find((l) => l.customer.name === v.client);
+          return (
+            <li key={v.id} className="border-t border-line first:border-t-0">
+              <button onClick={() => openClient(slug(v.client))} className="-mx-2 flex w-[calc(100%+16px)] items-center gap-3.5 rounded-lg px-2 py-3 text-left transition-colors duration-150 hover:bg-canvas/70">
+                <Photo client={v.client} kind={lead?.pin.kind} src={lead?.photoUrl} className="size-14" />
+                <span className="min-w-0 flex-1 leading-tight">
+                  <span className="block truncate text-sm font-semibold text-ink">{v.client}</span>
+                  <span className="num mt-1 block truncate text-[13px] text-muted">{v.address}</span>
+                </span>
+                <span className="num shrink-0 whitespace-nowrap text-base font-semibold text-ink">{t.time}{t.half && <span className="ml-1 text-xs font-medium text-muted">{t.half}</span>}</span>
+                <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
+              </button>
+            </li>
+          );
+        })}
+        {stops.length === 0 && <li className="py-8 text-center text-[13px] text-muted">No estimate visits today.</li>}
+      </ul>
     </Rise>
   );
 }
 
-// ── Home ─────────────────────────────────────────────────────
+// ── Overview ─────────────────────────────────────────────────
 
 export function Home() {
   const { jobs } = useStore();
@@ -403,16 +362,17 @@ export function Home() {
   const today = board.filter((j) => j.day === TODAY.dayIndex).sort(byCrew);
   const tomorrow = board.filter((j) => j.day === TODAY.dayIndex + 1).sort(byCrew);
 
-  // Three zones: the money (top left), the day (bottom left), what needs a decision (right).
+  // The money across the top, the field on the left, what needs a decision on the right.
   return (
-    <Stagger className="grid h-[calc(100dvh-96px)] max-h-[880px] min-h-[640px] grid-cols-[minmax(0,62fr)_minmax(0,38fr)] gap-4">
-      <div className="flex min-h-0 flex-col gap-4">
-        <FinancialHero />
-        <TodaySchedule today={today} tomorrow={tomorrow} />
-      </div>
-      <div className="flex min-h-0 flex-col gap-4">
-        <NeedsAttention />
-        <CashStrip />
+    <Stagger className="space-y-5">
+      <Greeting />
+      <Figures />
+      <div className="grid grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] items-start gap-5">
+        <FieldOperations today={today} tomorrow={tomorrow} />
+        <div className="space-y-5">
+          <NeedsAttention />
+          <EstimateVisits />
+        </div>
       </div>
     </Stagger>
   );

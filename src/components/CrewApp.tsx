@@ -68,7 +68,7 @@ export function CrewApp() {
         </div>
 
         <main className="flex min-h-0 flex-1 justify-center sm:py-5">
-          <div className="relative flex w-full max-w-[420px] flex-col overflow-hidden bg-white sm:rounded-[10px] sm:border sm:border-line" data-testid="crew-app">
+          <div className="relative flex w-full max-w-[420px] flex-col overflow-hidden bg-white sm:rounded-xl sm:border sm:border-line" data-testid="crew-app">
             {/* Brand + signal */}
             <header className="shrink-0 bg-rail px-4 pb-3 pt-3 text-white">
               <div className="flex items-center gap-2.5">
@@ -153,9 +153,9 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
 
   return (
     <>
-      <div className="thin-scroll min-h-0 flex-1 overflow-y-auto">
+      <div className="thin-scroll relative min-h-0 flex-1 scroll-pt-28 overflow-y-auto pb-8 [isolation:isolate]">
         {/* Site alerts: pinned */}
-        <section className="sticky top-0 z-20 bg-[#0A1C12] px-4 py-3 text-white" aria-label="Site alerts" data-testid="site-alerts">
+        <section className="sticky top-0 z-30 -mt-px bg-rail-deep px-4 pb-3 pt-[13px] text-white shadow-[0_2px_6px_rgb(7_29_20/0.25)]" aria-label="Site alerts" data-testid="site-alerts">
           <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.08em] text-gold"><span className="size-2 rounded-[2px] bg-gold" />Site Alerts</p>
           <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
             {alerts.map((a) => (
@@ -169,14 +169,14 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
         </section>
 
         {/* Who and where */}
-        <section className="px-4 pb-4 pt-4">
+        <section className="px-4 pb-3 pt-3">
           <p className="num text-[11px] font-medium uppercase tracking-[0.07em] text-faint">{job.id} · Crew {job.crew}</p>
           <h1 className="mt-1 text-xl font-semibold leading-snug tracking-tight">{job.customer.name}</h1>
           <p className="num mt-0.5 text-sm text-muted">{job.customer.address} · {job.title}</p>
         </section>
 
         {/* Geofence hours */}
-        <section className="mx-4 rounded-[10px] border border-line px-4 py-3.5" aria-label="Geofence hours" data-testid="geofence">
+        <section className="mx-4 rounded-xl border border-line px-4 py-3.5" aria-label="Geofence hours" data-testid="geofence">
           <p className="num flex items-baseline justify-between gap-3 text-[13px]">
             <span className="min-w-0 truncate text-muted">{arrived ? <>Geofence arrived <span className="font-medium text-ink">{ARRIVED}</span></> : "Geofence · not arrived yet"}</span>
             <span className="shrink-0 whitespace-nowrap"><span className={cx("text-lg font-semibold tracking-tight", over ? "text-over" : "text-ink")} data-testid="geofence-hours">{hours.toFixed(1)}h</span><span className="text-muted"> / {job.hours.toFixed(1)}h quoted</span></span>
@@ -208,7 +208,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
             <span className="num text-xs text-muted">{field.tailgateAt ? "4 of 4" : `${field.checks.length} of ${checks.length} · built from this site`}</span>
           </div>
           {field.tailgateAt ? (
-            <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }} className="num mt-2.5 flex items-center gap-2.5 rounded-[10px] bg-forest px-4 py-3.5 text-[15px] font-semibold text-white" role="status" data-testid="tailgate-stamp">
+            <motion.p initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }} className="num mt-2.5 flex items-center gap-2.5 rounded-xl bg-forest px-4 py-3.5 text-[15px] font-semibold text-white" role="status" data-testid="tailgate-stamp">
               <ShieldCheck className="size-5 shrink-0 text-mint" />
               Tailgate Cleared · {field.tailgateAt}
             </motion.p>
@@ -218,7 +218,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
               const on = field.checks.includes(c.key);
               return (
                 <li key={c.key}>
-                  <button type="button" aria-pressed={on} disabled={done} onClick={() => act({ type: "tailgate", jobId: job.id, key: c.key, items: checks.map((x) => x.label), at: TAILGATE_AT })} className={cx("flex min-h-[60px] w-full items-center gap-3.5 rounded-[10px] px-4 py-2.5 text-left ring-1 transition-colors active:scale-[0.99]", on ? "bg-forest/[0.07] ring-forest" : "bg-white ring-line-strong hover:bg-canvas")}>
+                  <button type="button" aria-pressed={on} disabled={done} onClick={() => act({ type: "tailgate", jobId: job.id, key: c.key, items: checks.map((x) => x.label), at: TAILGATE_AT })} className={cx("flex min-h-[60px] w-full items-center gap-3.5 rounded-xl px-4 py-2.5 text-left ring-1 transition-colors active:scale-[0.99]", on ? "bg-forest/[0.07] ring-forest" : "bg-white ring-line-strong hover:bg-canvas")}>
                     <span className={cx("grid size-7 shrink-0 place-items-center rounded-md ring-[1.5px]", on ? "bg-forest text-white ring-forest" : "ring-line-strong")}>{on && <Check className="size-4" strokeWidth={3.25} />}</span>
                     <span className="min-w-0 leading-tight">
                       <span className="block text-[15px] font-semibold">{c.label}</span>
@@ -238,7 +238,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
             <h2 className="text-[15px] font-semibold tracking-tight">Work Order</h2>
             <span className="num text-xs text-muted">{field.pinsDone.length} of {work.length} trees done</span>
           </div>
-          <div className="mt-2.5 overflow-hidden rounded-[10px] border border-line">
+          <div className="mt-2.5 overflow-hidden rounded-xl border border-line">
             <YardPlan
               property={PROPERTIES[job.propertyId]}
               pins={pins.map((p) => ({ ...p, key: p.n, done: field.pinsDone.includes(p.n) }))}
@@ -253,7 +253,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
               const on = field.pinsDone.includes(p.n);
               const body = (
                 <>
-                  <span className={cx("num grid size-9 shrink-0 place-items-center rounded-full text-[15px] font-bold", keep ? "border-2 border-dashed border-over bg-white text-over" : on ? "bg-leaf text-white" : p.action === "remove" ? "bg-orange text-white" : "bg-forest text-white")}>{on ? <Check className="size-5" strokeWidth={3} /> : p.n}</span>
+                  <span className={cx("num grid size-9 shrink-0 place-items-center rounded-full text-[15px] font-bold", keep ? "border-2 border-dashed border-over bg-white text-over" : on ? "bg-leaf text-white" : p.action === "remove" ? "bg-emerald text-white" : "bg-forest text-white")}>{on ? <Check className="size-5" strokeWidth={3} /> : p.n}</span>
                   <span className="min-w-0 flex-1 leading-tight">
                     <span className={cx("block truncate text-[15px] font-semibold", on && "text-muted line-through decoration-1")}>{p.label}</span>
                     <span className="mt-1.5 flex flex-wrap items-center gap-1.5">
@@ -267,9 +267,9 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
               return (
                 <li key={p.n}>
                   {keep ? (
-                    <div className="flex min-h-[68px] items-center gap-3.5 rounded-[10px] bg-danger-tint px-4 py-2.5 ring-1 ring-over/30" data-pin={p.n}>{body}</div>
+                    <div className="flex min-h-[68px] items-center gap-3.5 rounded-xl bg-danger-tint px-4 py-2.5 ring-1 ring-over/30" data-pin={p.n}>{body}</div>
                   ) : (
-                    <button type="button" aria-pressed={on} disabled={done} data-pin={p.n} onClick={() => act({ type: "pin", jobId: job.id, n: p.n })} className={cx("flex min-h-[68px] w-full items-center gap-3.5 rounded-[10px] px-4 py-2.5 text-left ring-1 transition-colors active:scale-[0.99]", on ? "bg-leaf/[0.07] ring-leaf/50" : "bg-white ring-line-strong hover:bg-canvas")}>{body}</button>
+                    <button type="button" aria-pressed={on} disabled={done} data-pin={p.n} onClick={() => act({ type: "pin", jobId: job.id, n: p.n })} className={cx("flex min-h-[68px] w-full items-center gap-3.5 rounded-xl px-4 py-2.5 text-left ring-1 transition-colors active:scale-[0.99]", on ? "bg-leaf/[0.07] ring-leaf/50" : "bg-white ring-line-strong hover:bg-canvas")}>{body}</button>
                   )}
                 </li>
               );
@@ -278,7 +278,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
           <p className="num mt-3 text-xs text-muted">{job.tasks.filter((t) => t.action !== "None").map((t) => `${t.label}: ${t.action}`).join(" · ")}</p>
 
           {field.omw && (
-            <div className="mt-4 rounded-[10px] bg-canvas px-4 py-3 ring-1 ring-line" data-testid="omw-sent">
+            <div className="mt-4 rounded-xl bg-canvas px-4 py-3 ring-1 ring-line" data-testid="omw-sent">
               <p className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">On My Way · {online ? `texted to ${job.customer.first}` : "queued, sends with signal"}</p>
               <p className="mt-1.5 text-[13px] leading-relaxed text-ink">{field.omw.split("https://")[0]}</p>
               <Link href={hubPath(job.id)} className="num mt-1 inline-block text-[13px] font-medium text-forest underline underline-offset-4">timberline-six.vercel.app{hubPath(job.id)}</Link>
@@ -287,7 +287,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
           {done && (
             <div className="mt-4" data-testid="finished">
               {field.afterPhoto?.startsWith("data:") ? (
-                <div role="img" aria-label="After photo" className="aspect-[3/2] w-full rounded-[10px] border border-line bg-cover bg-center" style={{ backgroundImage: `url(${field.afterPhoto})` }} />
+                <div role="img" aria-label="After photo" className="aspect-[3/2] w-full rounded-xl border border-line bg-cover bg-center" style={{ backgroundImage: `url(${field.afterPhoto})` }} />
               ) : (
                 <JobPhoto kind={job.pins[0]?.kind ?? "generic"} shot="after" caption="Raked and blown clean" />
               )}
@@ -297,19 +297,19 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
       </div>
 
       {/* The two field actions */}
-      <footer className="shrink-0 border-t border-line bg-white px-4 pb-4 pt-3">
+      <footer className="shrink-0 border-t border-line bg-white px-4 py-2.5">
         {done ? (
-          <p className="num flex min-h-14 items-center gap-2.5 rounded-[10px] bg-forest/[0.07] px-4 text-[15px] font-semibold text-forest ring-1 ring-forest/30" role="status" data-testid="finished-stamp">
+          <p className="num flex min-h-14 items-center gap-2.5 rounded-xl bg-forest/[0.07] px-4 text-[15px] font-semibold text-forest ring-1 ring-forest/30" role="status" data-testid="finished-stamp">
             <DrawnCheck />
             <span className="min-w-0 leading-tight">Finished {field.finishedAt ?? ""} · {hours.toFixed(1)}h<span className="block text-xs font-medium text-muted">{online ? "Office can invoice · homeowner has the invoice link" : "Saved offline · syncs when you have signal"}</span></span>
           </p>
         ) : (
           <div className="grid grid-cols-2 gap-2.5">
-            <button type="button" disabled={!!field.omw} onClick={onMyWay} className="flex h-16 items-center justify-center gap-2 rounded-[10px] bg-rail px-2 text-[15px] font-semibold leading-tight text-white transition duration-150 hover:bg-forest active:scale-[0.98] disabled:bg-white disabled:text-forest disabled:ring-1 disabled:ring-forest/40">
+            <button type="button" disabled={!!field.omw} onClick={onMyWay} className="flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-rail px-2 text-[15px] font-semibold leading-none text-white transition duration-150 hover:bg-forest active:scale-[0.98] disabled:bg-white disabled:text-forest disabled:ring-1 disabled:ring-forest/40">
               {field.omw ? <><Check className="size-5 shrink-0" strokeWidth={3} />On My Way · Sent</> : <><Navigation className="size-5 shrink-0" />On My Way</>}
             </button>
-            <button type="button" onClick={() => setSheet(true)} className="flex h-16 items-center justify-center gap-2 rounded-[10px] bg-orange px-2 text-[15px] font-semibold leading-tight text-white transition duration-150 hover:bg-orange-hover active:scale-[0.98]">
-              <Camera className="size-5 shrink-0" />After Photo &amp; Finish
+            <button type="button" onClick={() => setSheet(true)} className="flex h-14 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-emerald px-2 text-[15px] font-semibold leading-none text-white transition duration-150 hover:bg-emerald-hover active:scale-[0.98]">
+              <Camera className="size-5 shrink-0" />Finish &amp; Photo
             </button>
           </div>
         )}
@@ -323,7 +323,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
             <motion.div className="relative w-full rounded-t-[14px] bg-white px-4 pb-5 pt-4" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%", transition: { duration: 0.18 } }} transition={{ duration: 0.26, ease: EASE }}>
               <h2 className="text-[17px] font-semibold tracking-tight">After photo</h2>
               <p className="num mt-1 text-[13px] leading-relaxed text-muted">One photo of the cleaned-up yard closes out {job.id}. It goes on the invoice and the review ask.</p>
-              <label className="mt-4 flex h-16 cursor-pointer items-center justify-center gap-2 rounded-[10px] bg-orange text-[15px] font-semibold text-white transition duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-orange hover:bg-orange-hover active:scale-[0.98]">
+              <label className="mt-4 flex h-16 cursor-pointer items-center justify-center gap-2 rounded-xl bg-emerald text-[15px] font-semibold text-white transition duration-150 focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-orange hover:bg-emerald-hover active:scale-[0.98]">
                 <Camera className="size-5" />Take or Choose Photo
                 <input
                   type="file"
@@ -339,7 +339,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
                   }}
                 />
               </label>
-              <button type="button" onClick={() => finish("sample")} className="mt-2.5 flex h-14 w-full items-center justify-center rounded-[10px] bg-white text-[15px] font-semibold text-ink ring-1 ring-line-strong transition duration-150 hover:bg-canvas active:scale-[0.98]">Use Sample Photo &amp; Finish</button>
+              <button type="button" onClick={() => finish("sample")} className="mt-2.5 flex h-14 w-full items-center justify-center rounded-xl bg-white text-[15px] font-semibold text-ink ring-1 ring-line-strong transition duration-150 hover:bg-canvas active:scale-[0.98]">Use Sample Photo &amp; Finish</button>
               <button type="button" onClick={() => setSheet(false)} className="mt-1 flex h-11 w-full items-center justify-center text-sm font-medium text-muted">Cancel</button>
             </motion.div>
           </div>

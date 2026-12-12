@@ -6,15 +6,15 @@ import { cx } from "./ui";
 
 const INK = "#3A3D3A";
 const FAINT = "#8A8A84";
-const FOREST = "#1F4D35";
+const FOREST = "#146C43";
 const GROUND = 150;
 
 function House() {
   return (
-    <g fill="#EAE6DA" stroke={INK} strokeWidth={1.5} strokeLinejoin="round">
+    <g fill="#E3E9E5" stroke={INK} strokeWidth={1.5} strokeLinejoin="round">
       <path d={`M22 ${GROUND}V96H128V${GROUND}Z`} />
       <path d="M14 98L75 60L136 98Z" />
-      <g fill="#FBFAF6" strokeWidth={1.1}>
+      <g fill="#FAFBFA" strokeWidth={1.1}>
         <rect x={40} y={112} width={20} height={22} />
         <rect x={90} y={112} width={20} height={38} />
       </g>
@@ -55,10 +55,10 @@ export function JobPhoto({ kind, shot, caption, className, plain, captionClassNa
   const prune = kind === "limb";
   const x = prune ? 168 : 214;
   return (
-    <figure className={cx("overflow-hidden rounded-lg border border-line bg-[#F1EDE3]", className)}>
+    <figure className={cx("overflow-hidden rounded-lg border border-line bg-[#EEF2EF]", className)}>
       <svg viewBox="0 0 300 190" role="img" aria-label={plain ? `Photo: ${caption}` : `${shot === "before" ? "Before" : "After"} photo: ${caption}`} className="block w-full">
-        <rect width={300} height={190} fill="#FBFAF6" />
-        <rect y={GROUND} width={300} height={40} fill="#F1EDE3" />
+        <rect width={300} height={190} fill="#FAFBFA" />
+        <rect y={GROUND} width={300} height={40} fill="#EEF2EF" />
         <line x1={0} y1={GROUND} x2={300} y2={GROUND} stroke={INK} strokeWidth={1.25} />
         <House />
         {shot === "before" ? (
@@ -72,13 +72,13 @@ export function JobPhoto({ kind, shot, caption, className, plain, captionClassNa
           <>
             <Tree kind={kind} ghost />
             {/* Flush stump and a raked chip bed */}
-            <rect x={x - 7} y={GROUND - 4} width={14} height={4} fill="#EAE6DA" stroke={INK} strokeWidth={1.25} />
+            <rect x={x - 7} y={GROUND - 4} width={14} height={4} fill="#E3E9E5" stroke={INK} strokeWidth={1.25} />
             <path d={`M${x - 34} ${GROUND + 9}h68M${x - 26} ${GROUND + 16}h52`} stroke={FAINT} strokeWidth={1} strokeDasharray="2 4" />
           </>
         )}
         {!plain && (
         <g>
-          <rect x={10} y={10} width={shot === "before" ? 58 : 48} height={18} rx={3} fill={shot === "before" ? "#FBFAF6" : FOREST} stroke={shot === "before" ? INK : FOREST} strokeWidth={1} />
+          <rect x={10} y={10} width={shot === "before" ? 58 : 48} height={18} rx={3} fill={shot === "before" ? "#FAFBFA" : FOREST} stroke={shot === "before" ? INK : FOREST} strokeWidth={1} />
           <text x={shot === "before" ? 39 : 34} y={22.5} textAnchor="middle" fontSize={9.5} fontWeight={700} letterSpacing={1.1} fill={shot === "before" ? INK : "#FFFFFF"}>
             {shot === "before" ? "BEFORE" : "AFTER"}
           </text>

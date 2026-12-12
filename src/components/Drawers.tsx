@@ -121,7 +121,7 @@ export function TextForm({ clientId, client, phone, template, onClose, className
         <span className="num px-1.5 text-[11px] text-faint">{text.length} characters · sends from 865-555-0100</span>
         <span className="flex gap-1.5">
           <Btn size="xs" variant="ghost" onClick={onClose}>Cancel</Btn>
-          <Btn size="xs" variant="dark" disabled={!text.trim()} onClick={send}>{sendLabel ?? "Send Text"}</Btn>
+          <Btn size="xs" variant="dark" disabled={!text.trim()} onClick={send}>{sendLabel ?? "Send text"}</Btn>
         </span>
       </div>
     </div>
@@ -360,27 +360,27 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
       )}
 
       <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line/80 bg-white px-6 py-3.5">
-        <Btn size="md" variant="ghost" className="-ml-2 mr-auto" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text Client</Btn>
+        <Btn size="md" variant="ghost" className="-ml-2 mr-auto" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text client</Btn>
         {w.lead && (
-          <Btn variant="dark" size="md" onClick={() => { const q = estimateFromLead(w.lead!); toast(`Estimate ${q} created · ${w.client}`); openJob(q); }}>Create Estimate</Btn>
+          <Btn variant="primary" size="md" onClick={() => { const q = estimateFromLead(w.lead!); toast(`Estimate ${q} created · ${w.client}`); openJob(q); }}>Create estimate</Btn>
         )}
         {w.quote && (
           <>
-            <Btn size="md" onClick={schedule}>Mark Scheduled</Btn>
-            {!w.quote.approved && <Btn variant="dark" size="md" onClick={() => { approveQuote(w.id); toast(`${w.id} approved · ${w.client}`); }}>Approve Quote</Btn>}
+            <Btn size="md" onClick={schedule}>Mark scheduled</Btn>
+            {!w.quote.approved && <Btn variant="primary" size="md" onClick={() => { approveQuote(w.id); toast(`${w.id} approved · ${w.client}`); }}>Approve quote</Btn>}
           </>
         )}
         {w.job && w.stage === "scheduled" && (
           <>
-            <Btn size="md" onClick={() => go("schedule")}>View on Schedule</Btn>
-            {w.job.status === "onsite" && <Btn variant="dark" size="md" onClick={() => { finishJob(w.id); toast(`${w.id} complete · ready to invoice`); }}>Mark Complete</Btn>}
+            <Btn size="md" onClick={() => go("schedule")}>View on schedule</Btn>
+            {w.job.status === "onsite" && <Btn variant="primary" size="md" onClick={() => { finishJob(w.id); toast(`${w.id} complete · ready to invoice`); }}>Mark complete</Btn>}
           </>
         )}
-        {w.toInvoice && <Btn variant="dark" size="md" onClick={() => { sendInvoice(w.id); toast(`Invoice ${w.id} sent · ${w.client}`); }}>Send Invoice</Btn>}
+        {w.toInvoice && <Btn variant="primary" size="md" onClick={() => { sendInvoice(w.id); toast(`Invoice ${w.id} sent · ${w.client}`); }}>Send invoice</Btn>}
         {w.payment === "unpaid" && (
           <>
-            <Btn size="md" disabled={reminded} onClick={() => { sendReminder(w.id); toast(`Reminder texted · ${w.client}`); }}>{reminded ? "Reminder Sent" : "Send Reminder"}</Btn>
-            <Btn variant="dark" size="md" onClick={() => { markPaid(w.id); toast(`${w.id} paid · ${usd(w.value)}`); }}>Mark Paid</Btn>
+            <Btn size="md" disabled={reminded} onClick={() => { sendReminder(w.id); toast(`Reminder texted · ${w.client}`); }}>{reminded ? "Reminder sent" : "Send reminder"}</Btn>
+            <Btn variant="primary" size="md" onClick={() => { markPaid(w.id); toast(`${w.id} paid · ${usd(w.value)}`); }}>Mark paid</Btn>
           </>
         )}
         {w.payment === "paid" && <p className="text-[13px] font-medium text-leaf">Paid in full</p>}
@@ -400,7 +400,7 @@ const SPECS: { key: HazardTag["key"]; label: string; none: string }[] = [
 ];
 
 const SPEC_TONE = { danger: "text-over", warn: "text-amber-ink", info: "text-ink" } as const;
-const DOT: Record<PillTone, string> = { good: "bg-leaf", warn: "bg-gold", bad: "bg-conflict", neutral: "bg-line-strong" };
+const DOT: Record<PillTone, string> = { good: "bg-leaf", warn: "bg-gold", bad: "bg-conflict", neutral: "bg-line-strong", info: "bg-sky", orange: "bg-orange" };
 
 export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const { openJob, openEstimate, markPaid, notes, addNote, toast, pruneReminderOff } = useStore();
@@ -440,9 +440,9 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
 
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-3">
         <div className="flex items-center gap-2 px-6">
-          <Btn size="md" variant="dark" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text Client</Btn>
-          <Btn size="md" aria-expanded={composing} onClick={() => setComposing(!composing)}><NotebookPen className="size-3.5" />Log Note</Btn>
-          <Btn size="md" onClick={() => openEstimate({ client: c.name, address: c.address, phone: c.phone })}><Plus className="size-3.5" strokeWidth={2.25} />New Estimate</Btn>
+          <Btn size="md" variant="dark" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text client</Btn>
+          <Btn size="md" aria-expanded={composing} onClick={() => setComposing(!composing)}><NotebookPen className="size-3.5" />Log note</Btn>
+          <Btn size="md" onClick={() => openEstimate({ client: c.name, address: c.address, phone: c.phone })}><Plus className="size-3.5" strokeWidth={2.25} />New estimate</Btn>
         </div>
 
         <TextComposer open={panel === "text"} clientId={c.id} client={c.name} phone={c.phone} template={smsTemplate(nextUp(c).item ?? c.items[0] ?? null, c.name)} onClose={() => setPanel(null)} className="mx-6 mt-3" />
@@ -470,7 +470,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
                 />
                 <div className="flex justify-end gap-1.5">
                   <Btn size="xs" variant="ghost" onClick={() => setComposing(false)}>Cancel</Btn>
-                  <Btn size="xs" variant="dark" disabled={!draft.trim()} onClick={saveNote}>Save Note</Btn>
+                  <Btn size="xs" variant="dark" disabled={!draft.trim()} onClick={saveNote}>Save note</Btn>
                 </div>
               </div>
             </motion.div>
@@ -523,7 +523,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium leading-tight">{t.label}</p>
                       <p className="num mt-1 flex items-center gap-1.5 text-xs leading-tight text-muted">
-                        <span className="shrink-0 font-semibold" style={{ color: t.action === "keep" ? "#B91C1C" : t.action === "prune" ? "#1F4D35" : "#B45309" }}>{t.work}</span>
+                        <span className="shrink-0 font-semibold" style={{ color: t.action === "keep" ? "#B42318" : t.action === "prune" ? "#146C43" : "#B45309" }}>{t.work}</span>
                         <span className="min-w-0 truncate">· {t.date}</span>
                         {t.reprune && <span className={cx("shrink-0 rounded-[4px] px-1.5 py-px text-[11px] font-medium", reminder ? "bg-forest/10 text-forest" : "bg-pill/70 text-faint")} data-testid="reprune-badge">{reminder ? `Re-prune due ${t.reprune}` : "Reminder off"}</span>}
                       </p>
@@ -563,7 +563,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
                   <p className="num text-xs text-muted">{w.id} · {usd(w.value)}</p>
                 </button>
                 {w.payment === "unpaid" ? (
-                  <Btn size="xs" onClick={() => { markPaid(w.id); toast(`${w.id} paid · ${usd(w.value)}`); }}>Mark Paid</Btn>
+                  <Btn size="xs" onClick={() => { markPaid(w.id); toast(`${w.id} paid · ${usd(w.value)}`); }}>Mark paid</Btn>
                 ) : (
                   <StagePill item={w} />
                 )}

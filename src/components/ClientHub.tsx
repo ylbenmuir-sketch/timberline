@@ -1,15 +1,14 @@
 "use client";
 
 import { useMemo, useState, type ReactNode } from "react";
-import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowLeft, Copy, MessageSquareText, Phone, Star, Trees } from "lucide-react";
+import { Copy, MessageSquareText, Phone, Star, Trees } from "lucide-react";
 import { COMPANY, CREWS, PIN_ACTION, PIN_WOOD, PROPERTIES, TODAY, usd } from "@/lib/data";
 import { FINANCE_APR, FINANCE_MIN, FINANCE_MONTHS, HUB_STAGES, monthlyPayment, resolveHub, reviewStarter, type HubData, type HubStage } from "@/lib/hub";
 import { useStore } from "@/lib/store";
 import { JobPhoto } from "./JobPhoto";
 import { PinBadge, YardPlan } from "./YardPlan";
-import { Avatar, DrawnCheck, EASE, Tabs, cx } from "./ui";
+import { Avatar, DrawnCheck, EASE, cx } from "./ui";
 
 // The homeowner's one link. No login, and nothing on it but their own job: scope, price,
 // date, crew lead and photos. Hours, costs and margin never leave the office.
@@ -218,7 +217,7 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
               return (
                 <li key={o.label}>
                   <label className={cx("flex cursor-pointer items-start gap-3 rounded-lg px-3.5 py-3 ring-1 transition-colors", on ? "bg-forest/[0.06] ring-forest/40" : "ring-line hover:bg-canvas")}>
-                    <input type="checkbox" checked={on} onChange={() => setTicked((t) => (on ? t.filter((x) => x !== o.label) : [...t, o.label]))} className="mt-0.5 size-4 shrink-0 accent-[#1f4d35]" aria-label={`Add ${o.label} for ${usd(o.price)}`} />
+                    <input type="checkbox" checked={on} onChange={() => setTicked((t) => (on ? t.filter((x) => x !== o.label) : [...t, o.label]))} className="mt-0.5 size-4 shrink-0 accent-[#146c43]" aria-label={`Add ${o.label} for ${usd(o.price)}`} />
                     <span className="min-w-0 flex-1 leading-tight">
                       <span className="block text-sm font-medium">{o.label}</span>
                       {o.hint && <span className="mt-0.5 block text-xs text-muted">{o.hint}</span>}
@@ -330,7 +329,7 @@ function OnMyWay({ d }: { d: HubData }) {
 
   return (
     <div className="space-y-5">
-      <Heading eyebrow={`Today · ${TODAY.date}`} title={d.onsite ? `${crewNames(d)} are on site now.` : `${crewNames(d)} are 14 min away.`} sub={`Heading to ${d.address}`} />
+      <Heading eyebrow={`Today · ${TODAY.date}`} title={d.onsite ? `${crewNames(d)} are on site now.` : `${crewNames(d)} are 14 min away.`} sub={`${d.onsite ? "Working at" : "Heading to"} ${d.address}`} />
 
       <section className="rounded-lg ring-1 ring-line" aria-label="Arrival">
         <div className="px-4 pb-4 pt-3.5">
@@ -509,21 +508,22 @@ export function ClientHub({ id }: { id: string }) {
   return (
     <div className="thin-scroll h-dvh overflow-y-auto bg-canvas">
       <div className="sticky top-0 z-10 border-b border-line bg-canvas">
-        <div className="mx-auto flex min-h-12 max-w-[1100px] flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-4 py-2">
-          <Link href="/" className="group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-muted transition-colors hover:text-ink">
-            <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />Back to Office
-          </Link>
-          {d && (
-            <div className="flex min-w-0 items-center gap-3">
-              <span className="hidden whitespace-nowrap text-[11px] font-medium uppercase tracking-[0.07em] text-faint md:block">Demo stage</span>
-              <Tabs<HubStage> label="Demo stage" value={stage} onChange={setPicked} items={HUB_STAGES} />
-            </div>
-          )}
-        </div>
+        {d && (
+          <div className="mx-auto grid max-w-[440px] grid-cols-5 gap-0.5 px-3 py-2" role="tablist" aria-label="Stage" data-testid="hub-stages">
+            {HUB_STAGES.map((t) => {
+              const on = stage === t.key;
+              return (
+                <button key={t.key} role="tab" aria-selected={on} onClick={() => setPicked(t.key)} className={cx("h-8 min-w-0 whitespace-nowrap rounded-lg px-0.5 text-xs font-semibold tracking-[-0.01em] transition-colors duration-150", on ? "bg-white text-emerald shadow-[0_0_0_1px_var(--color-line-strong)]" : "text-muted hover:text-ink")}>
+                  {t.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       <main className="mx-auto w-full max-w-[440px] sm:px-4 sm:py-6">
-        <div className="overflow-hidden bg-white sm:rounded-[10px] sm:border sm:border-line" data-testid="client-hub">
+        <div className="overflow-hidden bg-white sm:rounded-xl sm:border sm:border-line" data-testid="client-hub">
           <div className="flex items-center gap-2.5 bg-rail px-5 py-3.5 text-white">
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 text-sage"><Trees className="size-4" /></span>
             <div className="min-w-0 flex-1 leading-tight">

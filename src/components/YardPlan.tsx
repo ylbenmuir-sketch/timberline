@@ -31,7 +31,7 @@ function Footprint({ x, y, w, h, name, text }: { x: number; y: number; w: number
   const b = wide ? { x: x + w - d, y: y + d } : { x: x + d, y: y + h - d };
   return (
     <g>
-      <rect x={x} y={y} width={w} height={h} fill="#EAE6DA" stroke={INK} strokeWidth={1.75} />
+      <rect x={x} y={y} width={w} height={h} fill="#E3E9E5" stroke={INK} strokeWidth={1.75} />
       <g stroke={INK} strokeOpacity={0.22} strokeWidth={1}>
         <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
         <line x1={x} y1={y} x2={a.x} y2={a.y} />
@@ -40,7 +40,7 @@ function Footprint({ x, y, w, h, name, text }: { x: number; y: number; w: number
         <line x1={wide ? x + w : x} y1={wide ? y : y + h} x2={b.x} y2={b.y} />
       </g>
       {text && (
-        <text x={x + w / 2} y={y + h / 2 + 4.5} textAnchor="middle" {...LABEL} fill={INK} stroke="#EAE6DA" strokeWidth={5} paintOrder="stroke">
+        <text x={x + w / 2} y={y + h / 2 + 4.5} textAnchor="middle" {...LABEL} fill={INK} stroke="#E3E9E5" strokeWidth={5} paintOrder="stroke">
           {name}
         </text>
       )}
@@ -54,8 +54,8 @@ function PinMark({ pin, r, selected }: { pin: PlanPin; r: number; selected?: boo
   if (pin.done)
     return (
       <>
-        <circle r={r + 9} fill="#FFFFFF" fillOpacity={0.55} stroke="#27603F" strokeWidth={2.25} strokeOpacity={0.6} />
-        <circle r={r} fill="#27603F" stroke="#27603F" strokeWidth={2} />
+        <circle r={r + 9} fill="#FFFFFF" fillOpacity={0.55} stroke="#146C43" strokeWidth={2.25} strokeOpacity={0.6} />
+        <circle r={r} fill="#146C43" stroke="#146C43" strokeWidth={2} />
         <path d={`M${-r * 0.42} ${r * 0.04}l${r * 0.3} ${r * 0.3}l${r * 0.56} -${r * 0.62}`} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.2} strokeLinecap="round" strokeLinejoin="round" />
       </>
     );
@@ -103,7 +103,7 @@ export function YardPlan({ property: p, pins, selected, onSelect, onDrop, compac
           <path d="M40 0H0V40" fill="none" stroke="#101211" strokeOpacity="0.045" strokeWidth="1" />
         </pattern>
       </defs>
-      <rect width={W} height={H} fill="#F1EDE3" />
+      <rect width={W} height={H} fill="#EEF2EF" />
 
       {/* Street */}
       <rect y={476} width={W} height={44} fill="#E7E3D7" />
@@ -121,7 +121,7 @@ export function YardPlan({ property: p, pins, selected, onSelect, onDrop, compac
       )}
 
       {/* Parcel */}
-      <rect x={14} y={8} width={772} height={462} fill="#FBFAF6" />
+      <rect x={14} y={8} width={772} height={462} fill="#FAFBFA" />
       <rect x={14} y={8} width={772} height={462} fill="url(#plan-grid)" />
       <rect x={14} y={8} width={772} height={462} fill="none" stroke="#B4B0A3" strokeWidth={1.5} strokeDasharray="16 5 3 5" />
 
@@ -137,8 +137,8 @@ export function YardPlan({ property: p, pins, selected, onSelect, onDrop, compac
       {/* Canopy outlines */}
       {p.canopies.map((c, i) => (
         <g key={i}>
-          <circle cx={c.x} cy={c.y} r={c.r} fill="#1F4D35" fillOpacity={0.05} stroke="#1F4D35" strokeOpacity={0.42} strokeWidth={1.25} strokeDasharray="4 4" />
-          <path d={`M${c.x - 4} ${c.y}H${c.x + 4}M${c.x} ${c.y - 4}V${c.y + 4}`} stroke="#1F4D35" strokeOpacity={0.5} strokeWidth={1.25} />
+          <circle cx={c.x} cy={c.y} r={c.r} fill="#146C43" fillOpacity={0.05} stroke="#146C43" strokeOpacity={0.42} strokeWidth={1.25} strokeDasharray="4 4" />
+          <path d={`M${c.x - 4} ${c.y}H${c.x + 4}M${c.x} ${c.y - 4}V${c.y + 4}`} stroke="#146C43" strokeOpacity={0.5} strokeWidth={1.25} />
         </g>
       ))}
 
@@ -149,9 +149,9 @@ export function YardPlan({ property: p, pins, selected, onSelect, onDrop, compac
           <path d={d} strokeWidth={4} strokeLinecap="round" strokeDasharray="0.1 15" />
         </g>
       ))}
-      <line x1={p.gate.x - 17} y1={p.gate.y} x2={p.gate.x + 17} y2={p.gate.y} stroke="#FBFAF6" strokeWidth={5} />
+      <line x1={p.gate.x - 17} y1={p.gate.y} x2={p.gate.x + 17} y2={p.gate.y} stroke="#FAFBFA" strokeWidth={5} />
       <path d={`M${p.gate.x - 17} ${p.gate.y}V${p.gate.y - 34}A34 34 0 0 1 ${p.gate.x + 17} ${p.gate.y}`} fill="none" stroke="#E07A2E" strokeWidth={1.5} />
-      {text && <text x={p.gate.x + 6} y={p.gate.y + 19} textAnchor="middle" {...LABEL} fill="#B45309" stroke="#FBFAF6" strokeWidth={5} paintOrder="stroke">{p.gate.label}</text>}
+      {text && <text x={p.gate.x + 6} y={p.gate.y + 19} textAnchor="middle" {...LABEL} fill="#B45309" stroke="#FAFBFA" strokeWidth={5} paintOrder="stroke">{p.gate.label}</text>}
 
       <Footprint {...p.house} name="HOUSE" text={text} />
       <Footprint {...p.garage} name="GARAGE" text={text} />

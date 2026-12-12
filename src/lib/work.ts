@@ -11,7 +11,7 @@ import { DUMP_FEE, OVERHEAD_RATE, calcQuote, projectLead, type QuoteState } from
 
 export type Stage = "lead" | "quoted" | "scheduled" | "completed";
 export type WorkFilter = "all" | "leads" | "quoted" | "scheduled" | "completed" | "unpaid";
-export type PillTone = "neutral" | "good" | "warn" | "bad";
+export type PillTone = "neutral" | "good" | "warn" | "bad" | "info" | "orange";
 
 export interface Econ {
   costs: { label: string; amount: number; note?: string }[];
@@ -136,7 +136,7 @@ export function buildWork({ jobs, quotes, paidIds, quotedLeadIds, invoicedIds = 
       id: leadWorkId(l.id),
       kind: "lead",
       stage: "lead",
-      pill: { label: "New lead", tone: "warn" },
+      pill: { label: "New lead", tone: "orange" },
       clientId: slug(l.customer.name),
       client: l.customer.name,
       address: l.customer.address,
@@ -220,9 +220,9 @@ export function buildWork({ jobs, quotes, paidIds, quotedLeadIds, invoicedIds = 
       stage: done ? "completed" : "scheduled",
       pill: done
         ? paid ? { label: "Paid", tone: "good" } : toInvoice ? { label: "To invoice", tone: "warn" } : today ? { label: "Invoiced", tone: "warn" } : { label: "Overdue", tone: "bad" }
-        : j.status === "onsite" ? { label: "On-site", tone: "good", live: true }
+        : j.status === "onsite" ? { label: "On site", tone: "good", live: true }
         : j.status === "enroute" ? { label: "En route", tone: "warn" }
-        : { label: "Scheduled", tone: "neutral" },
+        : { label: "Scheduled", tone: "info" },
       clientId: slug(j.customer.name),
       client: j.customer.name,
       address: j.customer.address,
@@ -382,7 +382,7 @@ export function nextUp(c: Client): NextUp {
   const live = find((w) => !!w.pill.live || w.job?.status === "enroute");
   if (live) return { item: live, label: live.pill.label, tone: live.pill.tone, live: live.pill.live, detail: `Crew ${live.crew} · today` };
   const booked = c.items.filter((w) => w.stage === "scheduled").sort((a, b) => (a.job?.day ?? 0) - (b.job?.day ?? 0))[0];
-  if (booked) return { item: booked, label: "Scheduled", tone: "neutral", detail: `${booked.when} · Crew ${booked.crew}` };
+  if (booked) return { item: booked, label: "Scheduled", tone: "info", detail: `${booked.when} · Crew ${booked.crew}` };
   const bill = find((w) => w.toInvoice);
   if (bill) return { item: bill, label: "To invoice", tone: "warn", detail: `${bill.id} · send the invoice` };
   const owed = find((w) => w.payment === "unpaid");
@@ -392,7 +392,7 @@ export function nextUp(c: Client): NextUp {
   const out = find((w) => w.stage === "quoted");
   if (out) return { item: out, label: out.pill.label, tone: "neutral", detail: out.quote?.sent ? (out.note ?? "Awaiting a yes") : "Finish and send the quote" };
   const lead = find((w) => w.stage === "lead");
-  if (lead) return { item: lead, label: "New lead", tone: "warn", detail: "Walk the yard · quote" };
+  if (lead) return { item: lead, label: "New lead", tone: "orange", detail: "Walk the yard · quote" };
   return { item: null, label: "", tone: "neutral", detail: "No open work" };
 }
 
@@ -428,6 +428,9 @@ export function openDays(jobs: Job[]): OpenDay[] {
 export const unsignedQuotes = (work: WorkItem[]) => work.filter((w) => !!w.quote?.sent && !w.quote.approved);
 /** Signed quotes waiting for a day on the board. */
 export const readyToSchedule = (work: WorkItem[]) => work.filter((w) => !!w.quote?.approved);
+
+/** The estimate pipeline: leads waiting on a quote plus every quote not yet signed. */
+export const pipelineOf = (work: WorkItem[]) => work.filter((w) => w.stage === "lead" || (w.stage === "quoted" && !w.quote?.approved));
 
 /** `$48.2k`: one decimal, never rounded up past what is really there. */
 export const kUsd = (n: number) => `$${(Math.floor(n / 100) / 10).toFixed(1)}k`;
