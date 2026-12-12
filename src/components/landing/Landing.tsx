@@ -33,7 +33,7 @@ function Nav() {
   const [scrolled, setScrolled] = useState(false);
   useMotionValueEvent(scrollY, "change", (y) => setScrolled(y > 12));
   return (
-    <header className={cx("sticky top-0 z-40 border-b backdrop-blur-xl backdrop-saturate-150 transition-[background-color,border-color,box-shadow] duration-300", scrolled ? "border-line bg-canvas/75 shadow-card" : "border-transparent bg-canvas/40")}>
+    <header className={cx("sticky top-0 z-40 border-b backdrop-blur-xl backdrop-saturate-150 transition-[background-color,border-color,box-shadow] duration-300", scrolled ? "border-line bg-white shadow-card" : "border-transparent bg-canvas/40")}>
       <nav aria-label="Main" className={cx(WRAP, "flex h-16 items-center justify-between gap-2 sm:gap-4")}>
         <a href="#top" onClick={jump("top")} aria-label="Timberline, back to top"><Wordmark /></a>
         <ul className="hidden items-center gap-1 lg:flex">
@@ -107,13 +107,20 @@ function Hero() {
         </motion.ul>
       </motion.div>
 
-      <div ref={frame} className={cx(WRAP, "relative mt-12 sm:mt-14")} style={{ perspective: 1800 }}>
+      <div ref={frame} className={cx(WRAP, "relative mt-[72px] sm:mt-14")} style={{ perspective: 1800 }}>
         <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: EASE, delay: 0.45 }} className="relative">
           <motion.div style={{ y, rotateX, scale, transformOrigin: "50% 0%" }}>
             <OverviewFrame />
           </motion.div>
 
-          <motion.div style={{ y: near }} className="absolute inset-0">
+          {/* On phones the badge rides with the preview, parked in the gap above it, so it can never cover the window title. */}
+          <motion.div style={{ y }} className="absolute inset-0 sm:hidden">
+            <Floating className="-top-[54px] right-2" delay={1} drift={7}>
+              <span className="grid size-7 place-items-center rounded-lg bg-tint text-emerald"><BarChart3 className="size-4" strokeWidth={2.25} /></span>
+              <span>Friday real net $3,840 <span className="text-emerald">· 20.8%</span></span>
+            </Floating>
+          </motion.div>
+          <motion.div style={{ y: near }} className="absolute inset-0 hidden sm:block">
             <Floating className="-top-5 right-2 lg:-right-7 lg:top-16" delay={1} drift={7}>
               <span className="grid size-7 place-items-center rounded-lg bg-tint text-emerald"><BarChart3 className="size-4" strokeWidth={2.25} /></span>
               <span>Friday real net $3,840 <span className="text-emerald">· 20.8%</span></span>
@@ -529,8 +536,8 @@ function Offer({ onClaim }: { onClaim: (pick: Pick) => void }) {
           <div className="flex gap-4 rounded-2xl border border-emerald/25 bg-tint/70 p-6">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-emerald text-white"><ShieldCheck className="size-5" strokeWidth={2} aria-hidden /></span>
             <div>
-              <p className="text-[16px] font-semibold text-ink">The $2,000 Hidden Margin Guarantee</p>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">If Timberline doesn’t uncover at least $2,000 in leaking margin or recovered leads in your first 60 days, you pay nothing.</p>
+              <p className="text-[16px] font-semibold text-ink">14-Day 1-Crew Guarantee</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">Run it on one crew for two weeks. If your foreman and office don’t love it, cancel in one click. Zero annual contracts, zero lock-in.</p>
             </div>
           </div>
         </Reveal>
@@ -615,7 +622,7 @@ function ClaimModal({ initial, onClose }: { initial: Pick; onClose: () => void }
             <motion.form key="form" onSubmit={submit} exit={{ opacity: 0, y: -10 }} transition={{ duration: 0.18 }} data-testid="claim-form" aria-busy={sending}>
               <p className="text-xs font-semibold uppercase tracking-[0.12em] text-emerald">Founding 20</p>
               <h3 id="claim-title" className="mt-2 text-2xl font-semibold tracking-[-0.02em] text-ink">Claim Founding Spot</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted">No card needed. Test it on 1 crew for 14 days, and the $2,000 guarantee applies.</p>
+              <p className="mt-1.5 text-sm leading-relaxed text-muted">No card needed. Run it on one crew for two weeks. If your foreman and office don’t love it, cancel in one click.</p>
 
               <fieldset className="mt-5">
                 <legend className="text-[13px] font-medium text-ink">Your plan</legend>
