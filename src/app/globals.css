@@ -1,26 +1,176 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@theme {
+  /* Evergreen rail + dark surfaces */
+  --color-rail: #0e2418;
+  --color-rail-deep: #0a1c12;
+  --color-pine: #122d1e;
+  --color-rail-line: #244331;
+  --color-sage: #8db89a;
+  --color-mist: #b7c3b8;
+  --color-mint: #8fd0a5;
+
+  /* Forest accents / positive */
+  --color-forest: #1f4d35;
+  --color-leaf: #27603f;
+
+  /* Light canvas */
+  --color-canvas: #f6f4ee;
+  --color-warm: #f1ede3;
+  --color-pill: #e9e5d8;
+  --color-line: #e5e1d8;
+  --color-line-strong: #d8d6cc;
+
+  /* Ink */
+  --color-ink: #101211;
+  --color-muted: #5a5a55;
+  --color-faint: #8a8a84;
+
+  /* Action + signal */
+  --color-orange: #e07a2e;
+  --color-orange-hover: #e98a40;
+  --color-gold: #f5a524;
+  --color-gold-bright: #f5b301;
+  --color-amber-ink: #b45309;
+  --color-over: #b91c1c;
+  --color-conflict: #dc2626;
+  --color-warn-tint: #fdf3d7;
+  --color-danger-tint: #fdf0ee;
+  --color-bark: #8c6239;
+
+  /* Material: flat surfaces and 1px lines. Only floating layers (drawers, modals) cast a shadow. */
+  --shadow-card: 0 0 #0000;
+  --shadow-lift: 0 1px 2px rgb(14 36 24 / 0.08);
+  --shadow-hero: 0 0 #0000;
+  --shadow-pop: 0 1px 2px rgb(14 36 24 / 0.1), 0 16px 40px -20px rgb(14 36 24 / 0.32);
+
+  --animate-rise: rise 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-sheet: sheet 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-drawer: drawer 0.24s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-slide: slide 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.18s ease-out both;
+  --animate-flash: flash 1.8s ease-out both;
+  --animate-spot: spot 2.4s ease-out both;
+  --animate-wave: wave 0.9s ease-in-out infinite;
+  --animate-halo: halo 1.8s ease-out infinite;
+  --animate-beacon: beacon 1.8s cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes sheet {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+  @keyframes drawer {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes slide {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
+  }
+  @keyframes fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes flash {
+    0% { background-color: rgb(245 165 36 / 0.28); }
+    100% { background-color: transparent; }
+  }
+  @keyframes spot {
+    0%, 55% { box-shadow: 0 0 0 3px rgb(224 122 46 / 0.55); }
+    100% { box-shadow: 0 0 0 3px rgb(224 122 46 / 0); }
+  }
+  @keyframes wave {
+    0%, 100% { transform: scaleY(0.3); }
+    50% { transform: scaleY(1); }
+  }
+  @keyframes halo {
+    0% { r: 15; opacity: 0.7; }
+    100% { r: 32; opacity: 0; }
+  }
+  /* Geofence "live" ring: expands and fades around a solid dot. */
+  @keyframes beacon {
+    0% { transform: scale(1); opacity: 0.55; }
+    80%, 100% { transform: scale(2.8); opacity: 0; }
   }
 }
 
+html,
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  height: 100%;
+  background: var(--color-canvas);
+}
+
+body {
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  letter-spacing: -0.003em;
+  font-variant-numeric: tabular-nums;
+  -webkit-tap-highlight-color: transparent;
+  overflow-x: auto; /* desktop-first: below the minimum width the whole shell scrolls sideways */
+  overflow-y: hidden; /* the app shell owns vertical scrolling */
+}
+
+/* Every figure lines up in its column. */
+.num,
+table,
+input[type="number"] {
+  font-variant-numeric: tabular-nums;
+}
+
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: not-allowed;
+}
+
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-orange);
+    outline-offset: 2px;
+  }
+}
+
+/* Signature dark evergreen surface: one flat colour, no gradients. */
+.surface-evergreen {
+  background-color: #0e2418;
+}
+
+/* Double-booked iron on the equipment timeline. */
+.stripe-conflict {
+  background-image: repeating-linear-gradient(135deg, #dc2626 0 6px, #c81e1e 6px 12px);
+}
+
+/* A machine in the shop on the equipment timeline. */
+.stripe-shop {
+  background-image: repeating-linear-gradient(135deg, #f1ede3 0 6px, #e5e1d8 6px 12px);
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
