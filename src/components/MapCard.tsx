@@ -57,12 +57,19 @@ async function leafletEngine(el: HTMLDivElement): Promise<Engine> {
   map.attributionControl.setPrefix(false);
   const street = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' });
   const imagery = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics" });
-  street.addTo(map);
   const group = L.layerGroup().addTo(map);
   let fitted = "";
+  // Tiles are requested only once the day's stops are framed, so nothing loads for a view that is about to change.
+  let tiled = false;
+  const tiles = () => {
+    if (tiled) return;
+    tiled = true;
+    street.addTo(map);
+  };
   return {
     zoom: (d) => map.setZoom(map.getZoom() + d),
     satellite: (on) => {
+      tiled = true;
       map.removeLayer(on ? street : imagery);
       (on ? imagery : street).addTo(map);
     },
@@ -79,6 +86,7 @@ async function leafletEngine(el: HTMLDivElement): Promise<Engine> {
         fitted = sig;
         map.fitBounds(L.latLngBounds(pins.map((p) => [p.lat, p.lng] as [number, number])), { paddingTopLeft: [56, 64], paddingBottomRight: [56, 36], maxZoom: ZOOM, animate: false });
       }
+      tiles();
     },
     resize: () => map.invalidateSize(),
     destroy: () => map.remove(),

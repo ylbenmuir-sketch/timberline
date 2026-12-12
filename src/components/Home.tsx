@@ -7,6 +7,7 @@ import { CREWS, DAYS, SCORE_ROWS, SHOP_LATLNG, SITE_LATLNG, TODAY, WEATHER, WEEK
 import { WEEK, boardJobs, openLeads } from "@/lib/insights";
 import { useConflict, useOnsiteMinutes, useOverruns, useStore, useWork } from "@/lib/store";
 import { backlogOf, openDays, readyToSchedule, total, unpaidWork } from "@/lib/work";
+import { AddonApprovals } from "./AddonApprovals";
 import { MapCard, type MapPin } from "./MapCard";
 import { Btn, CARD, CREW_BG, CREW_TEXT, CrewAvatar, EASE, IconTile, KpiStrip, LiveDot, Meter, Photo, Rise, Stagger, TextAction, UTabs, cx, type Kpi } from "./ui";
 
@@ -24,15 +25,15 @@ const clockParts = (t: string) => {
 function Greeting() {
   return (
     <Rise label="Today" className="flex min-h-[40px] items-center justify-between gap-6">
-      <div className="flex min-w-0 items-center gap-7">
-        <h1 className="whitespace-nowrap text-[28px] font-semibold leading-8 tracking-[-0.02em] text-ink">Good morning, Wade</h1>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-7 gap-y-1">
+        <h1 className="whitespace-nowrap text-2xl font-semibold leading-8 tracking-[-0.02em] text-ink md:text-[28px]" data-testid="home-heading"><span className="sr-only">Home · </span>Good morning, Wade</h1>
         <p className="num flex items-center gap-2.5 whitespace-nowrap text-sm text-muted">
           <CloudSun className="size-6 shrink-0 text-gold" strokeWidth={1.75} aria-hidden />
           <span className="font-semibold text-ink">{WEATHER.temp}°F</span>
           <span>{WEATHER.sky} · Wind {WEATHER.wind} mph</span>
         </p>
       </div>
-      <p className="num flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 text-[13px] font-semibold text-ink shadow-card">
+      <p className="num hidden h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 text-[13px] font-semibold text-ink shadow-card md:flex">
         <CalendarDays className="size-4 text-muted" strokeWidth={1.75} aria-hidden />
         {TODAY.long}
         <ChevronDown className="ml-1 size-4 text-muted" aria-hidden />
@@ -79,7 +80,7 @@ function Figures() {
   );
 }
 
-// ── Field operations: the map, then today and tomorrow ───────
+// ── Field operations: today and tomorrow first, the map underneath as context ──
 
 function CrewRow({ job, live, hot, onOpen }: { job: Job; live: boolean; hot: EquipId[]; onOpen: (id: string) => void }) {
   const onsite = job.status === "onsite";
@@ -90,22 +91,22 @@ function CrewRow({ job, live, hot, onOpen }: { job: Job; live: boolean; hot: Equ
 
   return (
     <li className="border-t border-line first:border-t-0">
-      <button onClick={() => onOpen(job.id)} className="grid w-full grid-cols-[150px_minmax(0,1fr)_112px_76px_16px] items-center gap-4 px-5 py-3.5 text-left transition-colors duration-150 hover:bg-canvas/70" data-testid={`ops-row-${job.id}`}>
-        <span className="flex min-w-0 items-center gap-3">
-          <CrewAvatar crew={job.crew} />
-          <span className="min-w-0 leading-tight">
+      <button onClick={() => onOpen(job.id)} className="grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 px-4 py-3.5 text-left transition-colors duration-150 hover:bg-canvas/70 md:grid-cols-[150px_minmax(0,1fr)_112px_76px_16px] md:gap-4 md:px-5" data-testid={`ops-row-${job.id}`}>
+        <span className="order-1 flex min-w-0 items-center gap-2.5 md:order-none md:gap-3">
+          <CrewAvatar crew={job.crew} className="max-md:!size-7 max-md:[&>svg]:!size-3.5" />
+          <span className="flex min-w-0 items-baseline gap-2 leading-tight md:block">
             <span className={cx("block whitespace-nowrap text-sm font-semibold", CREW_TEXT[job.crew])}>Crew {job.crew}</span>
-            <span className="mt-1 block truncate text-xs text-muted">{CREWS[job.crew].foreman}</span>
+            <span className="block truncate text-xs text-muted md:mt-1">{CREWS[job.crew].foreman}</span>
           </span>
         </span>
-        <span className="flex min-w-0 items-center gap-3.5">
+        <span className="order-3 flex min-w-0 items-center gap-3 md:order-none md:gap-3.5">
           <Photo client={job.customer.name} kind={job.pins[0]?.kind} className="size-12" />
           <span className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-semibold text-ink">{job.customer.name}</span>
             <span className="mt-1 block truncate text-[13px] text-muted">{job.title}</span>
           </span>
         </span>
-        <span className="num min-w-0 leading-tight">
+        <span className="num order-4 w-[104px] min-w-0 leading-tight md:order-none md:w-auto">
           {done ? (
             <>
               <span className="block whitespace-nowrap text-[13px] font-semibold text-emerald">Done · {hrsWord(job.actualHrs ?? job.hours)}</span>
@@ -134,8 +135,8 @@ function CrewRow({ job, live, hot, onOpen }: { job: Job; live: boolean; hot: Equ
             </>
           )}
         </span>
-        <span className="num whitespace-nowrap text-right text-[15px] font-semibold text-ink">{usd(job.price)}</span>
-        <ChevronRight className="size-4 text-faint" aria-hidden />
+        <span className="num order-2 whitespace-nowrap text-right text-[15px] font-semibold text-ink md:order-none">{usd(job.price)}</span>
+        <ChevronRight className="size-4 text-faint max-md:hidden" aria-hidden />
       </button>
     </li>
   );
@@ -171,33 +172,33 @@ function FieldOperations({ today, tomorrow }: { today: Job[]; tomorrow: Job[] })
 
   return (
     <Rise label="Field operations" className={cx(CARD, "overflow-hidden")}>
-      <div className="flex h-14 items-center justify-between gap-4 px-5">
-        <div className="flex min-w-0 items-center gap-3.5">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 md:gap-4 md:px-5">
+        <div className="flex min-w-0 items-center gap-2.5 md:gap-3.5">
           <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Field operations</h2>
           <span className={cx("num inline-flex h-6 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-xs font-semibold", onsite.length ? "bg-tint text-emerald" : "bg-pill/70 text-muted")}>
             {onsite.length > 0 ? <LiveDot className="!size-1.5" /> : <span className="size-1.5 rounded-full bg-current" />}
             {plural(onsite.length, "crew")} on site
           </span>
         </div>
-        <TextAction onClick={() => go("schedule")}>Open schedule</TextAction>
+        <TextAction onClick={() => go("schedule")}><span className="max-md:hidden">Open schedule</span><span className="md:hidden">Schedule</span></TextAction>
       </div>
-
-      <MapCard pins={pins} className="border-y border-line" />
 
       <UTabs<DayTab>
         label="Day"
-        className="px-5 pt-1"
+        className="border-t px-4 pt-1 md:px-5"
         value={tab}
         onChange={setTab}
         items={[{ key: "today", label: "Today", count: today.length }, { key: "tomorrow", label: "Tomorrow", count: tomorrow.length }]}
         right={<span className="num whitespace-nowrap text-[13px] text-muted" data-testid="ops-scheduled">{usd(rows.reduce((s, j) => s + j.price, 0))} scheduled</span>}
       />
-      <ul>
+      <ul data-testid="ops-list">
         {rows.map((j) => (
           <CrewRow key={j.id} job={j} live={tab === "today"} hot={tab === "today" ? [] : j.equipment.filter((e) => conflicts.some((c) => c.equip === e && c.day === day))} onOpen={openJob} />
         ))}
         {rows.length === 0 && <li className="px-5 py-8 text-center text-[13px] text-muted">Nothing booked {tab === "today" ? "today" : `for ${DAYS[day]?.short ?? "tomorrow"}`}.</li>}
       </ul>
+
+      <MapCard pins={pins} className="border-t border-line" />
     </Rise>
   );
 }
@@ -241,11 +242,11 @@ function NeedsAttention() {
 
   return (
     <Rise label="Needs attention" className={CARD}>
-      <div className="flex h-14 items-center gap-3 px-5">
+      <div className="flex h-14 items-center gap-3 px-4 md:px-5">
         <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Needs attention</h2>
         <span className="num grid h-6 min-w-6 place-items-center rounded-md bg-pill/80 px-1.5 text-xs font-semibold text-muted" data-testid="attention-count">{openCount}</span>
       </div>
-      <ul className="border-t border-line px-5">
+      <ul className="border-t border-line px-4 md:px-5">
         {overruns.map((o) => (
           <AttentionRow
             key={o.job.id}
@@ -322,14 +323,14 @@ function EstimateVisits() {
   const stops = dayRoute(visits, TODAY.dayIndex);
   return (
     <Rise label="Estimate visits" className={CARD}>
-      <div className="flex h-14 items-center justify-between gap-3 px-5">
+      <div className="flex h-14 items-center justify-between gap-3 px-4 md:px-5">
         <h2 className="whitespace-nowrap text-[17px] font-semibold tracking-tight text-ink">Estimate visits</h2>
         <button onClick={() => go("schedule")} className="group inline-flex shrink-0 items-center gap-2 whitespace-nowrap text-[13px] font-semibold text-emerald">
           <span className="underline-offset-4 group-hover:underline">View route</span>
           <Route className="size-4" strokeWidth={1.9} aria-hidden />
         </button>
       </div>
-      <ul className="border-t border-line px-5">
+      <ul className="border-t border-line px-4 md:px-5">
         {stops.map((v) => {
           const t = clockParts(v.time);
           const lead = leads.find((l) => l.customer.name === v.client);
@@ -353,7 +354,7 @@ function EstimateVisits() {
   );
 }
 
-// ── Overview ─────────────────────────────────────────────────
+// ── Home ─────────────────────────────────────────────────────
 
 export function Home() {
   const { jobs } = useStore();
@@ -364,12 +365,13 @@ export function Home() {
 
   // The money across the top, the field on the left, what needs a decision on the right.
   return (
-    <Stagger className="space-y-5">
+    <Stagger className="space-y-4 md:space-y-5">
       <Greeting />
+      <AddonApprovals />
       <Figures />
-      <div className="grid grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] items-start gap-5">
+      <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] md:gap-5">
         <FieldOperations today={today} tomorrow={tomorrow} />
-        <div className="space-y-5">
+        <div className="space-y-4 md:space-y-5">
           <NeedsAttention />
           <EstimateVisits />
         </div>

@@ -37,8 +37,8 @@ function Stars({ n = 5, className }: { n?: number; className?: string }) {
 /** One figure in a card's headline strip. */
 function Figure({ value, label, tone }: { value: ReactNode; label: string; tone?: string }) {
   return (
-    <div className="min-w-0 px-5 first:pl-0">
-      <p className={cx("num whitespace-nowrap text-2xl font-semibold leading-8 tracking-[-0.02em]", tone)}>{value}</p>
+    <div className="min-w-0 px-3 first:pl-0 md:px-5">
+      <p className={cx("num whitespace-nowrap text-xl font-semibold leading-8 tracking-[-0.02em] md:text-2xl", tone)}>{value}</p>
       <p className="mt-0.5 truncate text-[13px] text-muted">{label}</p>
     </div>
   );
@@ -57,7 +57,7 @@ export function Growth() {
   return (
     <div className="space-y-5">
       <PageHeader title="Growth">
-        <span className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 text-[13px] font-semibold text-ink">
+        <span className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-line-strong bg-white px-3 text-[13px] font-semibold text-ink max-md:hidden">
           <CalendarDays className="size-4 text-muted" strokeWidth={1.75} />December 2026<ChevronDown className="ml-3 size-4 text-muted" />
         </span>
         <Btn size="md" onClick={() => setFormOpen(true)}><ExternalLink className="size-4" strokeWidth={1.9} />Open lead form</Btn>
@@ -99,9 +99,39 @@ function LeadTab({ open }: { open: Lead[] }) {
           title="Inbound leads"
           meta={<Pill tone="good" className="translate-y-[-1px]">{usd(open.reduce((s, l) => s + l.estValue, 0))} potential</Pill>}
           className="!min-h-[60px]"
-          right={<Btn size="md" onClick={() => toast("Showing every lead, newest first", "info")}><ListFilter className="size-4" strokeWidth={1.9} />Filter</Btn>}
+          right={<Btn size="md" className="max-md:hidden" onClick={() => toast("Showing every lead, newest first", "info")}><ListFilter className="size-4" strokeWidth={1.9} />Filter</Btn>}
         />
-        <table className="w-full text-[13px]">
+        <ul className="divide-y divide-line border-t border-line md:hidden" data-testid="lead-cards">
+          {leads.map((l) => {
+            const quote = quotes.find((q) => q.leadId === l.id);
+            const jobId = quote?.convertedJobId ?? quote?.id;
+            return (
+              <li key={l.id} className="px-4 py-3.5">
+                <div className="flex items-start gap-3">
+                  <Photo client={l.customer.name} kind={l.pin.kind} src={l.photoUrl} className="size-14" />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="flex items-baseline justify-between gap-3">
+                      <span className="truncate text-sm font-semibold">{l.customer.name}</span>
+                      <span className="num shrink-0 text-sm font-semibold">{usd(l.estValue)}</span>
+                    </p>
+                    <p className="mt-1 truncate text-[13px] font-medium">{l.pin.title}</p>
+                    <p className="num mt-1 truncate text-xs text-muted">{l.customer.address} · {l.received}</p>
+                  </div>
+                </div>
+                <div className="mt-3 flex items-center justify-between gap-3">
+                  <span className="min-w-0 truncate text-xs text-muted">{l.source}</span>
+                  {jobId ? (
+                    <Btn size="sm" onClick={() => openJob(jobId)}>View estimate</Btn>
+                  ) : (
+                    <Btn size="sm" variant={l.id === firstOpen ? "dark" : "outline"} onClick={() => openEstimate({ leadId: l.id })}><FilePenLine className="size-3.5" strokeWidth={1.9} />Build estimate</Btn>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+          {leads.length === 0 && <li className="px-4 py-10 text-center text-[13px] text-muted">No leads yet. Share the lead form to start the inbox.</li>}
+        </ul>
+        <table className="hidden w-full text-[13px] md:table">
           <thead>
             <tr className="border-y border-line bg-canvas/70">
               <Th>Property &amp; contact</Th>
@@ -146,11 +176,11 @@ function LeadTab({ open }: { open: Lead[] }) {
         </table>
       </Card>
 
-      <div className="grid grid-cols-2 items-stretch gap-4">
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
         <MissedCallCard />
         <Card className="flex min-w-0 flex-col" label="Recent missed calls">
           <CardHead title="Recent missed calls" className="!min-h-[60px] border-b border-line" right={<TextAction onClick={() => toast(`${MISSED_CALLS.length} missed calls in the last 7 days`, "info")}>View all</TextAction>} />
-          <ul className="flex flex-1 flex-col divide-y divide-line px-5">
+          <ul className="flex flex-1 flex-col divide-y divide-line px-4 md:px-5">
             {MISSED_CALLS.map((c) => (
               <li key={c.who} className="flex flex-1 items-center gap-3.5 py-3">
                 <IconTile tone={c.replied ? "green" : "amber"}>{c.replied ? <MessageSquareReply strokeWidth={1.75} /> : <PhoneMissed strokeWidth={1.75} />}</IconTile>
@@ -158,11 +188,11 @@ function LeadTab({ open }: { open: Lead[] }) {
                   <p className="truncate text-sm font-semibold leading-tight">{c.who}</p>
                   <p className="mt-1 truncate text-[13px] leading-tight text-muted">{c.outcome}</p>
                 </div>
-                <span className="num w-[92px] shrink-0 whitespace-nowrap text-[13px] text-muted">{c.when}</span>
-                <span className="flex w-[76px] shrink-0 justify-end">
+                <span className="num w-[92px] shrink-0 whitespace-nowrap text-[13px] text-muted max-md:hidden">{c.when}</span>
+                <span className="flex shrink-0 justify-end md:w-[76px]">
                   {c.value ? <span className="num text-sm font-semibold text-emerald">{usd(c.value)}</span> : <Pill tone="orange">Waiting</Pill>}
                 </span>
-                <ChevronRight className="size-4 shrink-0 text-faint" />
+                <ChevronRight className="size-4 shrink-0 text-faint max-md:hidden" />
               </li>
             ))}
           </ul>
@@ -190,7 +220,7 @@ function MissedCallCard() {
           </span>
         }
       />
-      <div className="flex flex-1 flex-col px-5 pb-4 pt-4">
+      <div className="flex flex-1 flex-col px-4 pb-4 pt-4 md:px-5">
         <div className="grid grid-cols-3 divide-x divide-line" data-testid="missed-call-stats">
           <Figure value={MISSED_CALLS.length} label="Missed calls" />
           <Figure value={recovered.length} label="Photo replies" />
@@ -208,7 +238,7 @@ function MissedCallCard() {
                 aria-label="Missed-call auto-text template"
                 className="w-full resize-none rounded-lg border border-line-strong bg-white px-3.5 py-3 text-sm leading-relaxed text-ink outline-none transition focus:border-emerald focus:ring-2 focus:ring-emerald/20"
               />
-              <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                 <span className="num text-xs text-muted">{draft.length} characters · sends from 865-555-0100</span>
                 <span className="flex gap-1.5">
                   {draft !== MISSED_CALL_TEMPLATE && <Btn size="xs" variant="ghost" onClick={() => { setDraft(MISSED_CALL_TEMPLATE); setMissedCall({ template: MISSED_CALL_TEMPLATE }); }}>Reset</Btn>}
@@ -255,17 +285,17 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
 
   return (
     <>
-      <div className="grid grid-cols-2 items-stretch gap-4">
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
         <Card className="min-w-0" label="Local search visibility">
           <CardHead title="Local search visibility" className="!min-h-[60px]" right={<Pill tone="orange">#{rank} in {COMPANY.town.split(",")[0]}</Pill>} />
-          <div className="grid grid-cols-[172px_minmax(0,1fr)] items-center gap-9 px-5 pb-6 pt-2">
+          <div className="grid grid-cols-1 items-center justify-items-center gap-6 px-4 pb-6 pt-2 md:grid-cols-[172px_minmax(0,1fr)] md:justify-items-stretch md:gap-9 md:px-5">
             <Ring value={SCORE / 100} size={172} stroke={13} color="#146C43" track="#E7F0EB" delay={0.15}>
               <span className="block text-center">
                 <AnimatedNumber value={SCORE} format={whole} className="block text-[44px] font-semibold leading-none tracking-[-0.02em]" />
                 <span className="num mt-1.5 block text-[13px] text-muted">out of 100</span>
               </span>
             </Ring>
-            <ul className="space-y-4">
+            <ul className="w-full space-y-4">
               {PRESENCE_FACTORS.map((f, i) => (
                 <li key={f.label} title={f.note}>
                   <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -283,9 +313,9 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
 
         <Card className="flex min-w-0 flex-col" label="Review requests">
           <CardHead title="Review requests" className="!min-h-[60px]" right={<Pill tone="good">{Math.round((funnel[3].value / funnel[0].value) * 100)}% conversion</Pill>} />
-          <ol className="flex-1 space-y-3 px-5 pb-4 pt-2" data-testid="review-stats">
+          <ol className="flex-1 space-y-3 px-4 pb-4 pt-2 md:px-5" data-testid="review-stats">
             {funnel.map((f, i) => (
-              <li key={f.label} className="grid grid-cols-[124px_minmax(0,1fr)_44px] items-center gap-4">
+              <li key={f.label} className="grid grid-cols-[112px_minmax(0,1fr)_40px] items-center gap-3 md:grid-cols-[124px_minmax(0,1fr)_44px] md:gap-4">
                 <span className={cx("whitespace-nowrap text-sm", i === funnel.length - 1 && "font-semibold")}>{f.label}</span>
                 <span className="block h-7">
                   <motion.span className={cx("flex h-full items-center rounded-md px-3 text-[13px] font-semibold", FUNNEL_FILL[i])} initial={{ width: "0%" }} animate={{ width: `${Math.min(1, f.value / funnel[0].value) * 100}%` }} transition={{ duration: 0.6, ease: EASE, delay: 0.1 + i * 0.08 }}>
@@ -296,17 +326,17 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
               </li>
             ))}
           </ol>
-          <div className="mx-5 flex items-center gap-2.5 border-t border-line py-3.5">
+          <div className="mx-4 flex items-center gap-2.5 border-t border-line py-3.5 md:mx-5">
             <Camera className="size-4 shrink-0 text-emerald" strokeWidth={1.75} />
-            <span className="min-w-0 flex-1 truncate text-sm font-medium">Send requests with the final job photo</span>
-            {reviewsQueued > 0 && <span className="num shrink-0 text-xs font-medium text-emerald">{reviewsQueued} queued · 6:00 PM</span>}
+            <span className="min-w-0 flex-1 text-sm font-medium md:truncate">Send requests with the final job photo</span>
+            {reviewsQueued > 0 && <span className="num shrink-0 text-xs font-medium text-emerald max-md:hidden">{reviewsQueued} queued · 6:00 PM</span>}
             <Toggle on={withPhoto} label="Send requests with the final job photo" onChange={(on) => { setWithPhoto(on); toast(on ? "Review requests go out with the final job photo" : "Review requests go out without a photo", on ? "ok" : "info"); }} />
           </div>
         </Card>
 
         <Card className="min-w-0 overflow-hidden" label="Local competitors">
           <CardHead title="Local competitors" className="!min-h-[60px]" right={<span className="text-[13px] text-muted">Maryville, Tennessee</span>} />
-          <table className="w-full text-sm">
+          <table className="w-full text-sm max-md:[&_td:first-child]:pl-4 max-md:[&_td:last-child]:pr-4 max-md:[&_td:nth-child(4)]:hidden max-md:[&_th:first-child]:w-10 max-md:[&_th:first-child]:pl-4 max-md:[&_th:last-child]:pr-4 max-md:[&_th:nth-child(4)]:hidden">
             <thead>
               <tr className="border-y border-line bg-canvas/70">
                 <Th className="w-16">Rank</Th>
@@ -320,9 +350,9 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
               {COMPETITORS.map((c, i) => (
                 <tr key={c.name} className={cx("border-b border-line last:border-b-0", c.you && "bg-tint/60")}>
                   <td className="num px-5 py-3.5 text-muted">{i + 1}</td>
-                  <td className="whitespace-nowrap px-3 py-3.5">
+                  <td className="px-3 py-3.5 md:whitespace-nowrap">
                     <span className={cx(c.you && "font-semibold text-emerald")}>{c.name}</span>
-                    {c.you && <Pill tone="good" className="ml-3">You</Pill>}
+                    {c.you && <Pill tone="good" className="ml-2 md:ml-3">You</Pill>}
                   </td>
                   <td className="num whitespace-nowrap px-3 py-3.5 text-right font-medium"><Star className="mr-1.5 inline size-3.5 -translate-y-px fill-gold text-gold" strokeWidth={0} />{c.rating.toFixed(1)}</td>
                   <td className="num px-3 py-3.5 text-right text-muted">{c.reviews}</td>
@@ -337,9 +367,9 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
           <CardHead
             title="Recent reviews"
             className="!min-h-[60px] border-b border-line"
-            right={<span className="num flex items-center gap-3 text-[13px]"><Stars /><span><span className="font-semibold">{REVIEW_BASE.avg.toFixed(1)}</span><span className="text-muted"> · {REVIEW_BASE.count + posted.length} new reviews</span></span></span>}
+            right={<span className="num flex items-center gap-2 text-[13px] md:gap-3"><Stars /><span className="whitespace-nowrap"><span className="font-semibold">{REVIEW_BASE.avg.toFixed(1)}</span><span className="text-muted"> · {REVIEW_BASE.count + posted.length} new</span><span className="text-muted max-md:hidden"> reviews</span></span></span>}
           />
-          <ul className="flex flex-1 flex-col divide-y divide-line px-5" data-testid="recent-reviews">
+          <ul className="flex flex-1 flex-col divide-y divide-line px-4 md:px-5" data-testid="recent-reviews">
             <AnimatePresence initial={false}>
               {reviews.map((r) => (
                 <motion.li key={r.name + r.job} layout initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.24, ease: EASE }} className="flex flex-1 items-start gap-3.5 py-3.5">
@@ -364,22 +394,22 @@ function ReviewsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
           <CardHead title="Private owner feedback" meta={<span className="text-[13px] text-muted">{intercepted.length + 1} under 4★ · kept off Google</span>} className="border-b border-line" />
           <ul className="divide-y divide-line">
             {intercepted.map((f) => (
-              <li key={f.key} className="flex items-center gap-3.5 px-5 py-3">
+              <li key={f.key} className="flex flex-wrap items-center gap-x-3.5 gap-y-2 px-4 py-3 md:flex-nowrap md:px-5">
                 <span className="num grid h-8 w-10 shrink-0 place-items-center rounded-lg bg-danger-tint text-xs font-semibold text-over">{f.rating}★</span>
                 <div className="min-w-0 flex-1">
-                  <p className="flex items-center gap-2 text-sm font-semibold leading-tight"><span className="truncate">{f.client}</span><Pill tone="bad">New · {OWNER} calls today</Pill></p>
+                  <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold leading-tight"><span className="truncate">{f.client}</span><Pill tone="bad">New · {OWNER} calls today</Pill></p>
                   <p className="mt-1 truncate text-[13px] leading-tight text-muted">{f.text ? `“${f.text}”` : "No comment left"} · {f.job}</p>
                 </div>
                 <Btn size="sm" onClick={() => openClient(f.clientId)}>Open client</Btn>
               </li>
             ))}
-            <li className="flex items-center gap-3.5 px-5 py-3">
+            <li className="flex flex-wrap items-center gap-x-3.5 gap-y-1 px-4 py-3 md:flex-nowrap md:px-5">
               <span className="num grid h-8 w-10 shrink-0 place-items-center rounded-lg bg-warm text-xs font-semibold text-muted">{PRIVATE_FEEDBACK_SEED.rating}★</span>
               <div className="min-w-0 flex-1">
                 <p className="num truncate text-sm font-semibold leading-tight">{PRIVATE_FEEDBACK_SEED.client}<span className="font-normal text-muted"> · {PRIVATE_FEEDBACK_SEED.when}</span></p>
                 <p className="mt-1 truncate text-[13px] leading-tight text-muted">“{PRIVATE_FEEDBACK_SEED.text}”</p>
               </div>
-              <span className="num shrink-0 text-[13px] text-muted">{PRIVATE_FEEDBACK_SEED.status}</span>
+              <span className="num shrink-0 text-[13px] text-muted max-md:pl-[54px] max-md:text-xs">{PRIVATE_FEEDBACK_SEED.status}</span>
             </li>
           </ul>
         </div>
@@ -433,17 +463,18 @@ function AutomationsTab({ withPhoto, setWithPhoto }: PhotoAsk) {
   ];
   return (
     <Card label="Automations">
-      <CardHead title="Automations" meta={<span className="text-[13px] text-muted">What Timberline sends for you</span>} className="border-b border-line" />
+      <CardHead title="Automations" meta={<span className="text-[13px] text-muted">What ArborFleet sends for you</span>} className="border-b border-line" />
       <ul className="divide-y divide-line">
         {rows.map((r) => (
-          <li key={r.key} className="flex items-center gap-4 px-5 py-4">
+          <li key={r.key} className="flex items-start gap-3.5 px-4 py-4 md:items-center md:gap-4 md:px-5">
             <IconTile tone={r.tone}>{r.icon}</IconTile>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold leading-tight">{r.title}</p>
               <p className="mt-1 text-[13px] leading-snug text-muted">{r.body}</p>
+              <p className="num mt-1.5 text-xs font-medium text-ink md:hidden">{r.stat}</p>
             </div>
-            <span className="num w-[220px] shrink-0 text-right text-[13px] text-muted">{r.stat}</span>
-            <span className="flex w-[104px] shrink-0 justify-end">{r.control}</span>
+            <span className="num w-[220px] shrink-0 text-right text-[13px] text-muted max-md:hidden">{r.stat}</span>
+            <span className="flex shrink-0 justify-end md:w-[104px]">{r.control}</span>
           </li>
         ))}
       </ul>

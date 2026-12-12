@@ -20,9 +20,9 @@ function Photo({ src, className, label }: { src: string; className?: string; lab
   return <span role="img" aria-label={label} className={cx("block shrink-0 overflow-hidden bg-pill bg-cover bg-center", className)} style={{ backgroundImage: `url(${src})` }} />;
 }
 
-// ── Hero: the Overview, rebuilt small ────────────────────────
+// ── Hero: the Home screen, rebuilt small ────────────────────────
 
-const NAV = ["Overview", "Clients", "Estimates", "Schedule", "Jobs & billing", "Equipment", "Reports", "Growth"];
+const NAV = ["Home", "Clients", "Estimates", "Schedule", "Jobs & billing", "Equipment", "Reports", "Growth"];
 
 const KPIS = [
   { label: "Last week’s revenue", value: "$18,450", sub: "+12% vs. 4-week avg.", spark: [12, 14, 13, 15, 14, 16, 15, 17, 16, 18, 17, 18.4], color: "#146C43" },
@@ -47,19 +47,19 @@ const OPS = [
   { crew: "B", foreman: "Danny Reyes", client: "Joan Abernathy", job: "Crown raise 6 street maples", photo: "/photos/maple.jpg", price: "$1,400", tone: "bg-sky", text: "text-sky", state: "1.8 / 5 hrs", frac: 0.36 },
 ];
 
-export function OverviewFrame() {
+export function HomeFrame() {
   return (
     <div className="overflow-hidden rounded-2xl border border-line-strong bg-white text-left shadow-pop">
       <div className="flex h-9 items-center gap-1.5 border-b border-line bg-warm px-3.5" aria-hidden>
         {[0, 1, 2].map((i) => <span key={i} className="size-2.5 rounded-full bg-line-strong" />)}
-        <span className="mx-auto flex h-5 items-center rounded-md bg-white px-3 text-[11px] font-medium text-muted ring-1 ring-line">Timberline · Ridgeway Tree &amp; Land</span>
+        <span className="mx-auto flex h-5 items-center rounded-md bg-white px-3 text-[11px] font-medium text-muted ring-1 ring-line">ArborFleet · Ridgeway Tree &amp; Land</span>
         <span className="w-10" />
       </div>
       <div className="flex">
         <aside className="relative hidden w-[190px] shrink-0 bg-rail p-3 md:block" aria-hidden>
           <div className="flex items-center gap-2.5 px-2 py-2">
             <Logo className="size-6" />
-            <span className="text-[15px] font-semibold tracking-tight text-white">Timberline</span>
+            <span className="text-[15px] font-semibold tracking-tight text-white">ArborFleet</span>
           </div>
           <ul className="mt-4 space-y-0.5">
             {NAV.map((n, i) => (

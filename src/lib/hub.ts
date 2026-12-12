@@ -101,7 +101,9 @@ export interface HubContext {
 export const leadWorkId = (leadId: string) => leadId.replace("lead-", "LD-10");
 /** The path a homeowner is texted. */
 export const hubPath = (id: string) => `/c/${id.toLowerCase()}`;
-export const HUB_ORIGIN = "https://timberline-six.vercel.app";
+/** The short link domain shown in texts and previews. Links in the app itself are relative. */
+export const HUB_HOST = "arborfleet.app";
+export const HUB_ORIGIN = `https://${HUB_HOST}`;
 
 const isOrg = (name: string) => /\b(HOA|LLC|Inc|Church|Association)\b/i.test(name);
 const firstOf = (name: string) => (isOrg(name) ? name : name.split(/[\s&]+/)[0]);
@@ -145,6 +147,9 @@ export function resolveHub(rawId: string, { jobs, quotes, leads, paidIds, hub, c
     const done = job.status === "complete";
     const paid = paidIds.includes(job.id);
     const yard = job.yard ?? quote?.yard;
+    // Approved change orders are itemized on their own; the original scope keeps its original price.
+    const extras = job.addons ?? [];
+    const base = job.price - extras.reduce((s, a) => s + a.price, 0);
     return {
       key,
       clientId: slug(job.customer.name),
@@ -153,7 +158,10 @@ export function resolveHub(rawId: string, { jobs, quotes, leads, paidIds, hub, c
       address: job.customer.address,
       city: job.customer.city,
       title: job.title,
-      lines: quote && calcQuote(quote).total === job.price ? quoteLines(quote) : spread(job.scope.map((s) => ({ text: s.text, detail: s.detail })), job.price),
+      lines: [
+        ...(quote && calcQuote(quote).total === base ? quoteLines(quote) : spread(job.scope.map((s) => ({ text: s.text, detail: s.detail })), base)),
+        ...extras.map((a) => ({ text: `Add-on: ${a.text}`, detail: `Approved on site · change order ${a.id}`, price: a.price })),
+      ],
       total: job.price,
       offers: [],
       pins: yard?.length
@@ -348,6 +356,10 @@ export interface LeadInput {
   photo: PhotoKind | null;
   /** The homeowner's own upload, already downscaled. */
   photoUrl?: string;
+  /** Where it came from when it was not the website form, e.g. a neighbor walking over mid-quote. */
+  source?: string;
+  /** What the estimator jotted down on the spot. */
+  note?: string;
 }
 
 /** A homeowner's form submission as an office lead, sized like the usual job of that kind until someone sees the tree. */
@@ -356,11 +368,12 @@ export function leadFromForm(input: LeadInput, n: number): Lead {
   const urgency = LEAD_URGENCY.find((x) => x.key === input.urgency)!;
   const photo = LEAD_PHOTOS.find((p) => p.key === input.photo);
   const name = input.name.trim();
-  const request = `${need.label} · ${urgency.label.toLowerCase()}${input.photoUrl ? " · homeowner photo attached" : photo ? ` · photo attached: ${photo.label.toLowerCase()}` : " · no photo yet"}.`;
+  const said = input.note?.trim();
+  const request = `${said ? `${said} · ` : ""}${need.label} · ${urgency.label.toLowerCase()}${input.photoUrl ? " · homeowner photo attached" : photo ? ` · photo attached: ${photo.label.toLowerCase()}` : " · no photo yet"}.`;
   return {
     id: `lead-${n}`,
     customer: mkCustomer(name, name.split(/\s+/)[0], input.address.trim(), input.phone.trim() || "No phone on file"),
-    source: "Website quote form",
+    source: input.source ?? "Website quote form",
     received: "Just now",
     request,
     estValue: need.price,
@@ -374,7 +387,7 @@ export function leadFromForm(input: LeadInput, n: number): Lead {
       species: input.photoUrl ? "Homeowner photo · uploaded" : photo ? `Homeowner photo · ${photo.label.toLowerCase()}` : "No photo · confirm on site",
       note: request,
       kind: input.photo ?? "generic",
-      voice: { transcript: "", desc: need.label, detail: `${urgency.label} · from the website quote form`, price: need.price, hours: need.hours },
+      voice: { transcript: "", desc: need.label, detail: `${urgency.label} · from ${input.source ? input.source.toLowerCase() : "the website quote form"}`, price: need.price, hours: need.hours },
     },
   };
 }

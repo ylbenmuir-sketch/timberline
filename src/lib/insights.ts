@@ -119,7 +119,7 @@ export function historyFor(scope: string) {
 export const tightGateRows = () => SCORE_ROWS.filter((r) => r.tag.includes("gate"));
 export const openYardRows = () => SCORE_ROWS.filter((r) => r.tag === "Open yard");
 
-// ── Ask Timberline ───────────────────────────────────────────
+// ── Ask ArborFleet ───────────────────────────────────────────
 
 export interface Answer {
   id: string;

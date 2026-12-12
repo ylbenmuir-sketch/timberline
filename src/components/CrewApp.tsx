@@ -6,9 +6,10 @@ import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { ArrowLeft, Camera, Check, Lock, Navigation, ShieldCheck, Trees, WifiOff } from "lucide-react";
 import { shrinkImage } from "@/lib/address";
 import { ARRIVED, EMPTY_FIELD, TAILGATE_AT, clockAfter, crewAlerts, crewJob, crewPins, isOverrun, omwText, tailgateChecks } from "@/lib/crew";
-import { CREWS, PROPERTIES, TODAY, lastName, type CrewId, type Job, type YardPin } from "@/lib/data";
-import { hubPath } from "@/lib/hub";
+import { CREWS, PROPERTIES, TODAY, lastName, usd, type CrewId, type Job, type YardPin } from "@/lib/data";
+import { HUB_HOST, hubPath } from "@/lib/hub";
 import { useOnsiteMinutes, useStore } from "@/lib/store";
+import { CrewAddons } from "./CrewAddon";
 import { JobPhoto } from "./JobPhoto";
 import { YardPlan } from "./YardPlan";
 import { DrawnCheck, EASE, HazardIcon, SPRING, cx } from "./ui";
@@ -47,6 +48,8 @@ export function CrewApp() {
   const { crewView, crewOnline, crewQueue, crewAct, setCrewOnline, toast } = useStore();
   const [crew, setCrew] = useState<CrewId>("A");
   const [sheet, setSheet] = useState(false);
+  // The phone frame: add-on sheets portal here so they cover the footer actions too.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
   const job = crewJob(crewView.jobs, crew);
 
   const signal = (on: boolean) => {
@@ -68,7 +71,7 @@ export function CrewApp() {
         </div>
 
         <main className="flex min-h-0 flex-1 justify-center sm:py-5">
-          <div className="relative flex w-full max-w-[420px] flex-col overflow-hidden bg-white sm:rounded-xl sm:border sm:border-line" data-testid="crew-app">
+          <div className="relative flex w-full max-w-[420px] flex-col overflow-hidden bg-white sm:rounded-xl sm:border sm:border-line" data-testid="crew-app" ref={setFrame}>
             {/* Brand + signal */}
             <header className="shrink-0 bg-rail px-4 pb-3 pt-3 text-white">
               <div className="flex items-center gap-2.5">
@@ -115,7 +118,7 @@ export function CrewApp() {
             </div>
 
             {job ? (
-              <Order key={job.id} job={job} sheet={sheet} setSheet={setSheet} online={crewOnline} act={crewAct} />
+              <Order key={job.id} job={job} sheet={sheet} setSheet={setSheet} online={crewOnline} act={crewAct} frame={frame} />
             ) : (
               <p className="px-5 py-12 text-center text-sm text-muted">Nothing on the board for Crew {crew} today.</p>
             )}
@@ -126,7 +129,7 @@ export function CrewApp() {
   );
 }
 
-function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean; setSheet: (open: boolean) => void; online: boolean; act: ReturnType<typeof useStore>["crewAct"] }) {
+function Order({ job, sheet, setSheet, online, act, frame }: { job: Job; sheet: boolean; setSheet: (open: boolean) => void; online: boolean; act: ReturnType<typeof useStore>["crewAct"]; frame: HTMLElement | null }) {
   const { crewView, toast } = useStore();
   const field = crewView.crewField[job.id] ?? EMPTY_FIELD;
   const minutes = useOnsiteMinutes(job.status === "onsite" ? job : undefined);
@@ -173,6 +176,7 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
           <p className="num text-[11px] font-medium uppercase tracking-[0.07em] text-faint">{job.id} · Crew {job.crew}</p>
           <h1 className="mt-1 text-xl font-semibold leading-snug tracking-tight">{job.customer.name}</h1>
           <p className="num mt-0.5 text-sm text-muted">{job.customer.address} · {job.title}</p>
+          <CrewAddons job={job} online={online} act={act} done={done} frame={frame} />
         </section>
 
         {/* Geofence hours */}
@@ -275,13 +279,26 @@ function Order({ job, sheet, setSheet, online, act }: { job: Job; sheet: boolean
               );
             })}
           </ul>
+          {(job.addons ?? []).length > 0 && (
+            <ul className="mt-2 space-y-2" data-testid="work-order-addons">
+              {(job.addons ?? []).map((x) => (
+                <li key={x.id} className="flex min-h-[56px] items-center gap-3.5 rounded-xl px-4 py-2.5 ring-1 ring-line">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-tint text-[15px] font-bold text-forest">+</span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block text-[15px] font-semibold">{x.text}</span>
+                    <span className="num mt-1 block text-[11px] font-bold uppercase tracking-[0.06em] text-muted">Add-on · approved · {usd(x.price)}</span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="num mt-3 text-xs text-muted">{job.tasks.filter((t) => t.action !== "None").map((t) => `${t.label}: ${t.action}`).join(" · ")}</p>
 
           {field.omw && (
             <div className="mt-4 rounded-xl bg-canvas px-4 py-3 ring-1 ring-line" data-testid="omw-sent">
               <p className="text-[11px] font-medium uppercase tracking-[0.07em] text-faint">On My Way · {online ? `texted to ${job.customer.first}` : "queued, sends with signal"}</p>
               <p className="mt-1.5 text-[13px] leading-relaxed text-ink">{field.omw.split("https://")[0]}</p>
-              <Link href={hubPath(job.id)} className="num mt-1 inline-block text-[13px] font-medium text-forest underline underline-offset-4">timberline-six.vercel.app{hubPath(job.id)}</Link>
+              <Link href={hubPath(job.id)} className="num mt-1 inline-block text-[13px] font-medium text-forest underline underline-offset-4">{HUB_HOST}{hubPath(job.id)}</Link>
             </div>
           )}
           {done && (

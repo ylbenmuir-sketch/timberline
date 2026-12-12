@@ -3,6 +3,7 @@
 // straight through (online) or is replayed from the offline queue.
 
 import { CREWS, TODAY, siteTagsFor, slug, type CrewId, type HazardTag, type Job, type YardPin } from "./data";
+import { customerApproveAddon, submitAddon } from "./addons";
 import { HUB_ORIGIN, hubPath } from "./hub";
 import type { Persist } from "./persist";
 
@@ -27,7 +28,11 @@ export type CrewAction =
   | { type: "tailgate"; jobId: string; key: string; items: string[]; at: string }
   | { type: "hours"; jobId: string; add: number }
   | { type: "omw"; jobId: string; text: string }
-  | { type: "finish"; jobId: string; hours: number; photo: string; at: string };
+  | { type: "finish"; jobId: string; hours: number; photo: string; at: string }
+  /** `+ Add to Job`: extra work spotted on site, with a photo, the extra time and (when quoting is on) a price. */
+  | { type: "addon"; jobId: string; desc: string; hours: number; photo: string; price?: number; at: string }
+  /** The homeowner approved an add-on on the foreman's phone, in the driveway. */
+  | { type: "addonSign"; jobId: string; id: string; signedBy: string };
 
 export const EMPTY_FIELD: CrewField = { pinsDone: [], checks: [] };
 
@@ -134,6 +139,10 @@ export function reduceCrew(p: Persist, a: CrewAction): Persist {
     case "omw":
       if (f.omw) return p;
       return { ...p, ...note(p, clientId, a.text, "text", `On My Way · ${crew}`), jobs: jobs(job.status === "scheduled" ? { status: "enroute" } : {}), crewField: field({ omw: a.text }) };
+    case "addon":
+      return submitAddon(p, a);
+    case "addonSign":
+      return customerApproveAddon(p, a.id, "driveway", a.signedBy);
     case "finish":
       if (job.status === "complete") return p;
       return {
@@ -152,5 +161,7 @@ export function describeAction(a: CrewAction): string {
   if (a.type === "tailgate") return "Tailgate check tap";
   if (a.type === "hours") return "Geofence hours";
   if (a.type === "omw") return "On My Way text";
+  if (a.type === "addon") return "Add-on request";
+  if (a.type === "addonSign") return "Add-on approval";
   return "After photo & finish";
 }

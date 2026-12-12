@@ -18,7 +18,7 @@ interface Action {
   run: () => void;
 }
 
-export const COMMAND_PLACEHOLDER = "Search clients, jobs, addresses or ask Timberline";
+export const COMMAND_PLACEHOLDER = "Search clients, jobs, addresses or ask ArborFleet";
 
 export function CommandBar({ open, onClose }: { open: boolean; onClose: () => void }) {
   return <AnimatePresence>{open && <Palette key="palette" onClose={onClose} />}</AnimatePresence>;
@@ -127,7 +127,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[9vh] sm:p-6 sm:pt-[12vh]" role="dialog" aria-modal="true" aria-label="Timberline command bar" onKeyDown={onKey}>
+    <div className="fixed inset-0 z-[60] flex items-start justify-center p-3 pt-[9vh] sm:p-6 sm:pt-[12vh]" role="dialog" aria-modal="true" aria-label="ArborFleet command bar" onKeyDown={onKey}>
       <Scrim onClose={onClose} label="Close command bar" />
       <motion.div
         className="relative flex max-h-[78dvh] w-full max-w-[680px] flex-col overflow-hidden rounded-[10px] bg-white shadow-pop ring-1 ring-rail/[0.06]"
@@ -150,7 +150,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             readOnly={!!answer}
             onChange={(e) => { setQuery(e.target.value); setCursor(0); }}
             placeholder={COMMAND_PLACEHOLDER}
-            aria-label="Search or ask Timberline"
+            aria-label="Search or ask ArborFleet"
             className="h-full min-w-0 flex-1 bg-transparent text-[15px] font-medium text-ink outline-none placeholder:font-normal placeholder:text-faint"
           />
           <kbd className="hidden rounded border border-line bg-warm px-1.5 py-0.5 text-[11px] font-semibold text-muted sm:block">esc</kbd>
@@ -158,7 +158,7 @@ function Palette({ onClose }: { onClose: () => void }) {
 
         {answer ? (
           <div className="thin-scroll min-h-0 flex-1 overflow-y-auto p-4">
-            <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint"><Sparkles className="size-3.5 text-orange" />Timberline answer</p>
+            <p className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint"><Sparkles className="size-3.5 text-orange" />ArborFleet answer</p>
             <p className="mt-2 text-[15px] font-semibold leading-snug text-ink">{answer.headline}</p>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
               {answer.stats.map((s) => (
@@ -216,7 +216,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             {empty && <p className="px-2.5 pb-1 pt-3 text-[13px] text-muted">No match for “{query}”. Try:</p>}
             {(shownAnswers.length > 0 || fallback.length > 0) && (
               <>
-                <p className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Ask Timberline</p>
+                <p className="px-2.5 pb-1 pt-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Ask ArborFleet</p>
                 {items.filter((i) => i.kind === "answer").map(row)}
               </>
             )}

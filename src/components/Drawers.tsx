@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
 import { BellRing, ExternalLink, Mail, MessageSquareText, NotebookPen, Phone, Plus, ShieldCheck } from "lucide-react";
 import { COMPANY, CREWS, PROPERTIES, hrs, pct, usd, type HazardTag, type Job } from "@/lib/data";
-import { HUB_ORIGIN, hubPath } from "@/lib/hub";
+import { HUB_HOST, HUB_ORIGIN, hubPath } from "@/lib/hub";
 import { crewPins } from "@/lib/crew";
 import { NUDGE_CAP, useOnsiteMinutes, useOverruns, useStore, useWork } from "@/lib/store";
 import { nextUp, smsTemplate, treeInventory, type PillTone, type WorkItem } from "@/lib/work";
@@ -44,8 +44,8 @@ function HazardList({ tags }: { tags: WorkItem["tags"] }) {
   return (
     <ul className="space-y-2">
       {tags.map((t) => (
-        <li key={t.label} className="flex items-center gap-3">
-          <span className="w-[136px] shrink-0"><HazardPill label={t.label} level={t.level} /></span>
+        <li key={t.label} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="shrink-0 md:w-[136px]"><HazardPill label={t.label} level={t.level} /></span>
           <span className="text-[13px] text-muted">{t.detail}</span>
         </li>
       ))}
@@ -190,7 +190,7 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
       />
 
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-2">
-        <section className="mx-6 grid grid-cols-3 gap-x-4 gap-y-4 rounded-lg bg-canvas/70 px-4 py-3.5 ring-1 ring-rail/[0.04]">
+        <section className="mx-4 grid grid-cols-2 gap-x-4 gap-y-4 rounded-lg bg-canvas/70 px-4 py-3.5 ring-1 ring-rail/[0.04] sm:grid-cols-3 md:mx-6">
           <Fact label="Value">{usd(w.value)}</Fact>
           <Fact label="Crew">{w.crew ? `Crew ${w.crew} · ${CREWS[w.crew].foreman.split(" ")[0]}` : "Unassigned"}</Fact>
           <Fact label={w.stage === "lead" ? "Received" : w.stage === "quoted" ? "Status" : "Date"}>{w.when}</Fact>
@@ -201,10 +201,10 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
           <Fact label={w.payment ? "Invoice" : "Note"}>{w.note ?? "—"}{reminded && w.payment === "unpaid" ? " · reminded" : ""}</Fact>
         </section>
 
-        <div className="mx-6 mt-3 flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 ring-1 ring-line" data-testid="client-link">
+        <div className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg px-4 py-2.5 ring-1 ring-line md:mx-6" data-testid="client-link">
           <p className="min-w-0 text-[13px] leading-tight">
             <span className="block font-medium">Homeowner client link</span>
-            <span className="num block truncate text-xs text-muted">timberline-six.vercel.app{hubPath(w.id)} · no login</span>
+            <span className="num block truncate text-xs text-muted">{HUB_HOST}{hubPath(w.id)} · no login</span>
           </p>
           <Link href={hubPath(w.id)} className="inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-white px-3 text-[13px] font-medium text-ink ring-1 ring-line-strong transition duration-150 hover:bg-canvas active:scale-[0.97]">
             <ExternalLink className="size-3.5" />Open Client Link
@@ -359,7 +359,7 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
         </div>
       )}
 
-      <footer className="flex shrink-0 items-center justify-end gap-2 border-t border-line/80 bg-white px-6 py-3.5">
+      <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-line/80 bg-white px-4 py-3 md:px-6 md:py-3.5">
         <Btn size="md" variant="ghost" className="-ml-2 mr-auto" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text client</Btn>
         {w.lead && (
           <Btn variant="primary" size="md" onClick={() => { const q = estimateFromLead(w.lead!); toast(`Estimate ${q} created · ${w.client}`); openJob(q); }}>Create estimate</Btn>
@@ -439,7 +439,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
       />
 
       <div className="thin-scroll min-h-0 flex-1 overflow-y-auto pb-3">
-        <div className="flex items-center gap-2 px-6">
+        <div className="flex flex-wrap items-center gap-2 px-6">
           <Btn size="md" variant="dark" aria-expanded={panel === "text"} onClick={() => setPanel((p) => (p === "text" ? null : "text"))}><MessageSquareText className="size-3.5" />Text client</Btn>
           <Btn size="md" aria-expanded={composing} onClick={() => setComposing(!composing)}><NotebookPen className="size-3.5" />Log note</Btn>
           <Btn size="md" onClick={() => openEstimate({ client: c.name, address: c.address, phone: c.phone })}><Plus className="size-3.5" strokeWidth={2.25} />New estimate</Btn>
@@ -518,7 +518,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
               {trees.map((t) => {
                 const reminder = t.reprune && !pruneReminderOff.includes(t.workId);
                 return (
-                  <li key={t.key} className="flex items-center gap-2.5 px-3.5 py-2.5">
+                  <li key={t.key} className="flex flex-wrap items-center gap-2.5 px-3.5 py-2.5">
                     <PinBadge n={t.n} action={t.action} />
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-medium leading-tight">{t.label}</p>

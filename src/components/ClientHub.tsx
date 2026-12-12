@@ -5,7 +5,9 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Copy, MessageSquareText, Phone, Star, Trees } from "lucide-react";
 import { COMPANY, CREWS, PIN_ACTION, PIN_WOOD, PROPERTIES, TODAY, usd } from "@/lib/data";
 import { FINANCE_APR, FINANCE_MIN, FINANCE_MONTHS, HUB_STAGES, monthlyPayment, resolveHub, reviewStarter, type HubData, type HubStage } from "@/lib/hub";
+import { addonTime, type ChangeOrder } from "@/lib/addons";
 import { useStore } from "@/lib/store";
+import { AddonPhoto } from "./AddonApprovals";
 import { JobPhoto } from "./JobPhoto";
 import { PinBadge, YardPlan } from "./YardPlan";
 import { Avatar, DrawnCheck, EASE, cx } from "./ui";
@@ -498,8 +500,35 @@ function Review({ d }: { d: HubData }) {
 
 // ── Page ─────────────────────────────────────────────────────
 
+/** An add-on the crew sent from the yard: the homeowner says yes in one tap. */
+function AddonAsk({ co }: { co: ChangeOrder }) {
+  const { confirmAddon } = useStore();
+  const approved = co.status === "approved";
+  return (
+    <section className="mb-5 rounded-xl border border-line bg-white p-4" aria-label="Add-on for your approval" data-testid="hub-addon" data-status={co.status}>
+      <Label>{approved ? "Add-on approved" : "Your crew spotted something"}</Label>
+      <div className="mt-2.5 flex items-start gap-3">
+        <AddonPhoto src={co.photo} className="size-16" label="Photo from the crew" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-semibold leading-snug">{co.desc}</p>
+          <p className="num mt-1 text-[13px] text-muted">Adds {usd(co.price)} to today&apos;s work · about {addonTime(co.hours).slice(1)} more on site</p>
+        </div>
+      </div>
+      {approved ? (
+        <p className="num mt-3 flex items-center gap-2 text-[13px] font-medium text-forest" role="status"><DrawnCheck />Approved · +{usd(co.price)} is on your invoice. Receipt emailed.</p>
+      ) : (
+        <>
+          <button type="button" onClick={() => confirmAddon(co.id, "link")} className={cx(CTA, "mt-3.5")} data-testid="hub-addon-approve">Approve · Add {usd(co.price)}</button>
+          <p className="mt-2 text-center text-xs text-muted">Nothing extra is done until you approve.</p>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function ClientHub({ id }: { id: string }) {
-  const { jobs, quotes, leads, paidIds, hub, crewField } = useStore();
+  const { jobs, quotes, leads, paidIds, hub, crewField, changeOrders } = useStore();
+  const addons = changeOrders.filter((c) => c.jobId.toLowerCase() === id.toLowerCase() && (c.status === "customer" || c.status === "approved"));
   const d = useMemo(() => resolveHub(id, { jobs, quotes, leads, paidIds, hub, crewField }), [id, jobs, quotes, leads, paidIds, hub, crewField]);
   /** The stage on screen. Starts where the job really is; the demo bar can walk it anywhere, and signing or paying holds the page on its confirmation. */
   const [picked, setPicked] = useState<HubStage | null>(null);
@@ -533,6 +562,7 @@ export function ClientHub({ id }: { id: string }) {
           </div>
 
           <div className="px-5 pb-6 pt-5">
+            {addons.map((co) => <AddonAsk key={co.id} co={co} />)}
             {d ? (
               <AnimatePresence mode="wait" initial={false}>
                 <motion.div key={stage} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.08 } }} transition={{ duration: 0.22, ease: EASE }}>

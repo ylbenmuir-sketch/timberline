@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { DAYS, ESTIMATE_VISITS, STORM_PRIORITY, TIGHT_ROUTE, TODAY, URGENCY_LABEL, clockOf, dayRoute, mkCustomer, slug, usd, type CrewId, type EquipId, type EstimateVisit, type HazardTag, type IronBlock, type Job, type Lead, type StormCall } from "./data";
+import { customerApproveAddon, declineAddon as declineAddonIn, officeApproveAddon, type AddonSettings, type ChangeOrder } from "./addons";
 import { isOverrun, reduceCrew, type CrewAction, type CrewField } from "./crew";
 import { leadFromForm, quoteForLead, signQuote, type Feedback, type HubData, type HubOffer, type HubState, type LeadInput } from "./hub";
 import { boardJobs, describeFix, findConflicts, suggestFix } from "./insights";
@@ -10,6 +11,8 @@ import { blankQuote, calcQuote, quoteFromLead, type QuoteState } from "./quote";
 import { buildClients, buildWork, type WorkFilter } from "./work";
 
 export type { ClientNote, LeadContact, ResolvedFix, SlotFill } from "./persist";
+
+export type { AddonSettings, ChangeOrder } from "./addons";
 
 export type Mode = "owner" | "crew";
 export type View = "home" | "clients" | "estimates" | "schedule" | "jobs" | "equipment" | "reports" | "growth" | "settings";
@@ -162,11 +165,22 @@ interface Store {
   crewOnline: boolean;
   crewQueue: CrewAction[];
   /** The board as the crew's phone sees it: office state with any queued offline updates applied on top. */
-  crewView: { jobs: Job[]; crewField: Record<string, CrewField> };
+  crewView: { jobs: Job[]; crewField: Record<string, CrewField>; changeOrders: ChangeOrder[] };
   /** Log a field update: straight to the office when online, queued when not. */
   crewAct: (a: CrewAction) => void;
   /** Flip the signal. Going online flushes the queue and returns how many updates synced. */
   setCrewOnline: (on: boolean) => number;
+
+  /** Who may price an on-site add-on and when the office signs off. Shared by Settings, the crew app and Home. */
+  addonSettings: AddonSettings;
+  setAddonSettings: (patch: Partial<AddonSettings>) => void;
+  /** Add-ons raised by crews, newest first, as the office has them. */
+  changeOrders: ChangeOrder[];
+  /** Office OK: the add-on goes to the customer at this price. */
+  approveAddon: (id: string, price: number) => void;
+  /** The customer said yes: price and quoted hours land on the work order. */
+  confirmAddon: (id: string, via: "link" | "driveway", signedBy?: string) => void;
+  declineAddon: (id: string) => void;
 
   qbo: { lastSync: string; syncedIds: string[] };
   /** Push these paid invoices to QuickBooks and stamp the sync time. */
@@ -240,7 +254,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   const [estimateOpen, setEstimateOpenRaw] = useState(false);
   const [estimateSeed, setEstimateSeed] = useState<EstimateSeed | null>(null);
   const p = useSyncExternalStore(subscribePersist, getPersist, getServerPersist);
-  const { notes, nudges, pruneReminderOff, quotes, jobs, resolvedFix, paidIds, remindedIds, invoicedIds, slotFill, rules, reviewsQueued, blocks, visits, routeTightened, stormMode, stormCalls, leads, leadContact, hub, feedback, missedCall, crewField, crewOnline, crewQueue, qbo } = p;
+  const { notes, nudges, pruneReminderOff, quotes, jobs, resolvedFix, paidIds, remindedIds, invoicedIds, slotFill, rules, reviewsQueued, blocks, visits, routeTightened, stormMode, stormCalls, leads, leadContact, hub, feedback, missedCall, crewField, crewOnline, crewQueue, qbo, addonSettings, changeOrders } = p;
   const [activeQuoteId, setActiveQuoteId] = useState("Q-1047");
   const [crewJobId, setCrewJobId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -667,8 +681,13 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
 
   const crewView = useMemo(() => {
     const v = p.crewQueue.reduce(reduceCrew, p);
-    return { jobs: v.jobs, crewField: v.crewField };
+    return { jobs: v.jobs, crewField: v.crewField, changeOrders: v.changeOrders };
   }, [p]);
+
+  const setAddonSettings = useCallback((patch: Partial<AddonSettings>) => updatePersist((s) => ({ ...s, addonSettings: { ...s.addonSettings, ...patch } })), []);
+  const approveAddon = useCallback((id: string, price: number) => updatePersist((s) => officeApproveAddon(s, id, price)), []);
+  const confirmAddon = useCallback((id: string, via: "link" | "driveway", signedBy?: string) => updatePersist((s) => customerApproveAddon(s, id, via, signedBy)), []);
+  const declineAddon = useCallback((id: string) => updatePersist((s) => declineAddonIn(s, id)), []);
 
   const syncQbo = useCallback((ids: string[]) => {
     const at = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
@@ -686,13 +705,15 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       paidIds, remindedIds, markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, setStormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
       leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
+      addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon,
       reviewsQueued, toasts, toast, resetDemo: onReset,
     }),
     [mode, nav, go, drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill, quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote, jobs,
       toggleTask, swapDays, resolvedFix, onMyWay, finishJob, crewJobId, openCrewJob, enterCrew, paidIds, remindedIds,
       markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule, reviewsQueued, toasts, toast, onReset,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
-      leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall],
+      leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
+      addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

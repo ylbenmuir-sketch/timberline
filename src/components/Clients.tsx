@@ -9,7 +9,7 @@ import { nextUp, searchClient, smsTemplate, treeInventory, type Client, type Wor
 import { StagePill, TextForm } from "./Drawers";
 import { LeadFormModal } from "./LeadForm";
 import { PinBadge } from "./YardPlan";
-import { Avatar, Btn, Card, EASE, Meter, PageHeader, Photo, Pill, ROW, ROWS, Th, UTabs, cx } from "./ui";
+import { Avatar, Btn, Card, EASE, Meter, PageHeader, Photo, Pill, ROW, ROWS, Th, UTabs, cx, isPhone } from "./ui";
 
 export function SearchInput({ value, onChange, placeholder, label, className }: { value: string; onChange: (v: string) => void; placeholder: string; label: string; className?: string }) {
   return (
@@ -28,8 +28,10 @@ const isLead = (c: Client) => c.jobs === 0 && c.items.some((w) => w.stage === "l
 const FILTERS: Record<Filter, (c: Client) => boolean> = { all: () => true, active: isActive, leads: isLead, balance: (c) => c.balance > 0 };
 
 export function Clients() {
-  const { intent, toast } = useStore();
+  const { intent, toast, openClient } = useStore();
   const { clients } = useWork();
+  /** A phone has no room for the side panel: a tap opens the full client profile instead. */
+  const pick = (id: string) => (isPhone() ? openClient(id) : setPicked(id));
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [picked, setPicked] = useState<string | null>(intent?.clientId ?? null);
@@ -51,13 +53,13 @@ export function Clients() {
         <Btn size="md" onClick={() => setFormOpen(true)}><Plus className="size-4" strokeWidth={2.25} />Add client</Btn>
       </PageHeader>
 
-      <div className="grid grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)] items-start gap-5">
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
         <Card className="overflow-hidden" label="Client directory">
-          <div className="px-5 pt-4">
+          <div className="px-4 pt-4 md:px-5">
             <SearchInput value={query} onChange={setQuery} placeholder="Search name, address, phone or gate" label="Search clients" className="!max-w-none" />
           </div>
           <UTabs
-            className="mt-2 px-5"
+            className="mt-2 px-4 md:px-5"
             label="Client filter"
             value={filter}
             onChange={setFilter}
@@ -68,7 +70,31 @@ export function Clients() {
               { key: "balance", label: "Balance due", count: clients.filter((c) => c.balance > 0).length },
             ]}
           />
-          <table className="w-full table-fixed text-[13px]">
+          <ul className="divide-y divide-line md:hidden" data-testid="client-cards">
+            {rows.map((c) => {
+              const next = nextUp(c);
+              return (
+                <li key={c.id}>
+                  <button type="button" onClick={() => openClient(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors active:bg-canvas">
+                    <Avatar name={c.name} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-sm font-semibold leading-tight">{c.name}</span>
+                        <span className="num shrink-0 text-[13px] font-semibold">{c.lifetime ? usd(c.lifetime) : ""}</span>
+                      </span>
+                      <span className="num mt-0.5 block truncate text-xs leading-tight text-muted">{c.address} · {c.city}</span>
+                      <span className="mt-1.5 flex min-w-0 items-center gap-2">
+                        {next.item ? <Pill tone={next.tone} dot={next.live}>{next.label}</Pill> : <Pill>Past client</Pill>}
+                        <span className="num min-w-0 truncate text-xs text-muted">{c.balance > 0 ? <span className="font-medium text-over">{usd(c.balance)} due</span> : next.detail}</span>
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+            {rows.length === 0 && <li className="px-4 py-12 text-center text-[13px] text-muted">{q ? `No match for “${query}”.` : "No clients in this view."}</li>}
+          </ul>
+          <table className="hidden w-full table-fixed text-[13px] md:table">
             <thead>
               <tr>
                 <Th className="w-[40%]">Client &amp; property</Th>
@@ -87,9 +113,9 @@ export function Clients() {
                     variants={ROW}
                     data-client={c.id}
                     aria-selected={on}
-                    onClick={() => setPicked(c.id)}
+                    onClick={() => pick(c.id)}
                     tabIndex={0}
-                    onKeyDown={(e) => e.key === "Enter" && setPicked(c.id)}
+                    onKeyDown={(e) => e.key === "Enter" && pick(c.id)}
                     className={cx("cursor-pointer border-t border-line transition-colors duration-150", on ? "bg-tint/60 shadow-[inset_3px_0_0_var(--color-emerald)]" : "hover:bg-canvas")}
                   >
                     <td className="px-5 py-2.5">
@@ -183,7 +209,7 @@ function ClientPanel({ c }: { c: Client }) {
   };
 
   return (
-    <Card className="sticky top-5 flex max-h-[calc(100vh-100px)] flex-col overflow-hidden" label={`Client, ${c.name}`}>
+    <Card className="sticky top-5 hidden max-h-[calc(100vh-100px)] flex-col overflow-hidden md:flex" label={`Client, ${c.name}`}>
       <div className="px-5 pt-5" data-testid="client-panel">
         <div className="flex items-center gap-3">
           <Avatar name={c.name} size="lg" />
@@ -213,7 +239,7 @@ function ClientPanel({ c }: { c: Client }) {
         value={tab}
         onChange={setTab}
         items={[
-          { key: "overview", label: "Overview" },
+          { key: "overview", label: "Summary" },
           { key: "jobs", label: "Jobs", count: c.items.length },
           { key: "notes", label: "Notes", count: logged.length || undefined },
           { key: "files", label: "Files" },

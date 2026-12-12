@@ -82,8 +82,8 @@ export function StormBoard() {
   return (
     <div className="space-y-3" data-testid="storm-board">
       {/* Summary strip */}
-      <div className="flex items-center justify-between gap-4 rounded-xl bg-rail py-2.5 pl-5 pr-3 text-white">
-        <p className="num flex min-w-0 items-center gap-3 truncate text-[13px]" data-testid="storm-summary">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 rounded-xl bg-rail py-2.5 pl-4 pr-3 text-white md:flex-nowrap md:pl-5">
+        <p className="num flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5 text-[13px] md:flex-nowrap md:truncate" data-testid="storm-summary">
           <span className="size-2 shrink-0 rounded-[2px] bg-gold" />
           <span className="font-semibold">{queue.length} storm {queue.length === 1 ? "call" : "calls"}</span>
           <span className="text-white/40">·</span>
@@ -98,12 +98,12 @@ export function StormBoard() {
       <AnimatePresence initial={false}>
         {logging && (
           <Reveal key="log">
-            <div className={cx(CARD, "grid grid-cols-[1fr_1fr_1.4fr] gap-2 p-3")} role="group" aria-label="Log a storm call">
+            <div className={cx(CARD, "grid grid-cols-1 gap-2 p-3 md:grid-cols-[1fr_1fr_1.4fr]")} role="group" aria-label="Log a storm call">
               <input aria-label="Caller name" autoFocus value={draft.caller} onChange={(e) => setDraft((d) => ({ ...d, caller: e.target.value }))} placeholder="Caller name" className={FIELD} />
               <PhoneInput aria-label="Caller phone" value={draft.phone} onChange={(phone) => setDraft((d) => ({ ...d, phone }))} className={FIELD} />
               <AddressAutocomplete aria-label="Address" value={draft.address} onChange={(address) => setDraft((d) => ({ ...d, address }))} placeholder="Street address" className={FIELD} />
-              <input aria-label="What is down" value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && saveCall()} placeholder="What's down, and on what" className={cx(FIELD, "col-span-2")} />
-              <div className="flex items-center gap-2">
+              <input aria-label="What is down" value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && saveCall()} placeholder="What's down, and on what" className={cx(FIELD, "md:col-span-2")} />
+              <div className="flex flex-wrap items-center gap-2">
                 <div className="grid flex-1 grid-cols-3 gap-1" role="radiogroup" aria-label="Hazard priority">
                   {([1, 2, 3] as StormPriority[]).map((p) => (
                     <button key={p} type="button" role="radio" aria-checked={draft.priority === p} title={STORM_PRIORITY[p].label} onClick={() => setDraft((d) => ({ ...d, priority: p }))} className={cx("num h-9 rounded-md text-xs font-semibold ring-1 transition-colors", draft.priority === p ? "bg-rail text-white ring-rail" : "bg-white text-ink ring-line-strong hover:bg-canvas")}>
@@ -119,12 +119,12 @@ export function StormBoard() {
         )}
       </AnimatePresence>
 
-      <div className="grid grid-cols-[minmax(0,1fr)_300px] items-start gap-3">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1fr)_300px]">
         {/* Hazard-ranked queue */}
         <section className={cx(CARD, "overflow-hidden")} aria-label="Hazard-ranked queue">
-          <div className="flex h-11 items-center justify-between gap-3 px-5">
-            <h2 className="text-sm font-semibold tracking-tight">Hazard-ranked queue</h2>
-            <span className="num text-xs text-faint">P1 first, then first come first served</span>
+          <div className="flex h-11 items-center justify-between gap-3 px-4 md:px-5">
+            <h2 className="whitespace-nowrap text-sm font-semibold tracking-tight">Hazard-ranked queue</h2>
+            <span className="num truncate text-xs text-faint">P1 first, then first come first served</span>
           </div>
           {([1, 2, 3] as StormPriority[]).map((p) => {
             const calls = queue.filter((c) => c.priority === p);
@@ -141,18 +141,18 @@ export function StormBoard() {
                     const place = queue.indexOf(c) + 1;
                     const open = panel?.id === c.id ? panel.kind : null;
                     return (
-                      <li key={c.id} className="border-t border-line/70 px-5 py-3" data-call={c.id}>
-                        <div className="flex items-center gap-3">
+                      <li key={c.id} className="border-t border-line/70 px-4 py-3 md:px-5" data-call={c.id}>
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-2.5 md:flex-nowrap">
                           <span className="num w-7 shrink-0 text-[15px] font-semibold tracking-tight">#{place}</span>
-                          <div className="min-w-0 flex-1">
-                            <p className="truncate text-[13px] font-semibold leading-tight">{c.title}<span className="font-normal text-muted"> · {c.address}</span></p>
+                          <div className="min-w-0 flex-1 max-md:basis-[calc(100%-40px)]">
+                            <p className="text-[13px] font-semibold leading-tight md:truncate">{c.title}<span className="font-normal text-muted"> · {c.address}</span></p>
                             <p className="num mt-1 truncate text-xs leading-tight text-muted">
                               {c.caller} · {c.phone} · called {c.called.toLowerCase()}
                               {c.etaSent && <span className="font-medium text-leaf" data-testid="eta-sent"> · ETA Sent</span>}
                             </p>
                           </div>
-                          <Btn size="md" aria-expanded={open === "eta"} onClick={() => toggle(c, "eta")}><MessageSquareText className="size-3.5" />Text ETA</Btn>
-                          <Btn size="md" variant="dark" aria-expanded={open === "dispatch"} onClick={() => toggle(c, "dispatch")}><Truck className="size-3.5" />Dispatch crew</Btn>
+                          <Btn size="md" className="max-md:flex-1" aria-expanded={open === "eta"} onClick={() => toggle(c, "eta")}><MessageSquareText className="size-3.5" />Text ETA</Btn>
+                          <Btn size="md" variant="dark" className="max-md:flex-1" aria-expanded={open === "dispatch"} onClick={() => toggle(c, "dispatch")}><Truck className="size-3.5" />Dispatch crew</Btn>
                         </div>
                         <AnimatePresence initial={false}>
                           {open === "eta" && (
@@ -177,7 +177,7 @@ export function StormBoard() {
                           {open === "dispatch" && (
                             <Reveal key="dispatch">
                               <div className="mt-3 rounded-lg bg-canvas/70 p-3 ring-1 ring-rail/[0.06]" role="group" aria-label={`Dispatch a crew to ${c.address}`}>
-                                <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-2">
                                   <span className="shrink-0 text-xs font-medium text-muted">Iron</span>
                                   {EQUIPMENT.map((e) => {
                                     const on = iron.includes(e.id);
@@ -219,7 +219,7 @@ export function StormBoard() {
               <div className="bg-canvas/60 px-5 py-1.5"><Eyebrow>Dispatched today</Eyebrow></div>
               <ul>
                 {sent.map((c) => (
-                  <li key={c.id} className="flex items-center gap-3 border-t border-line/70 px-5 py-2.5">
+                  <li key={c.id} className="flex items-center gap-3 border-t border-line/70 px-4 py-2.5 md:px-5">
                     <span className="grid size-5 shrink-0 place-items-center rounded-full bg-leaf text-white"><Check className="size-3" strokeWidth={3} /></span>
                     <p className="min-w-0 flex-1 truncate text-[13px]"><span className="font-medium">{c.title}</span><span className="text-muted"> · {c.address}</span></p>
                     <span className="num shrink-0 text-xs text-muted">Crew {c.dispatched!.crew} · {c.dispatched!.jobId}</span>

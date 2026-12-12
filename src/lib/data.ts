@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────
-// Timberline demo data — Ridgeway Tree & Land, Maryville, TN
+// ArborFleet demo data — Ridgeway Tree & Land, Maryville, TN
 // Everything here is mock data. No backend, no API keys.
 // ─────────────────────────────────────────────────────────────
 
@@ -148,6 +148,8 @@ export interface Job {
   storm?: boolean;
   /** Two or three words for tight cells: `Tulip poplar removal`. Falls back to the title. */
   short?: string;
+  /** Change orders the customer approved while the crew was on site. Already included in `price` and `hours`. */
+  addons?: { id: string; text: string; price: number; hours: number }[];
 }
 
 // ── Company ──────────────────────────────────────────────────

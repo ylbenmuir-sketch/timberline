@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { Bell, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronsUpDown, CircleHelp, ClipboardList, Command, FileText, LayoutGrid, PanelLeft, Plus, Search, Settings as SettingsIcon, Sprout, Trees, Truck, Users } from "lucide-react";
+import { Bell, CalendarDays, ChartNoAxesColumn, ChevronDown, ChevronRight, ChevronsUpDown, CircleHelp, ClipboardList, Command, Ellipsis, FileText, HardHat, House, PanelLeft, Plus, Search, Settings as SettingsIcon, Sprout, Trees, Truck, Users, Footprints } from "lucide-react";
 import { COMPANY, DAYS, equipName, lastName, usd } from "@/lib/data";
 import { boardJobs, findConflicts, openLeads } from "@/lib/insights";
 import { pipelineOf, unpaidWork } from "@/lib/work";
@@ -21,11 +21,11 @@ import { NewEstimate } from "./NewEstimate";
 import { Reports } from "./Reports";
 import { Schedule } from "./Schedule";
 import { Settings } from "./Settings";
-import { Drawer, EASE, SPRING, Toasts, cx } from "./ui";
+import { Drawer, EASE, SPRING, Scrim, Toasts, cx } from "./ui";
 
 type NavItem = { key: View; label: string; icon: typeof Trees };
 const WORKSPACE: NavItem[] = [
-  { key: "home", label: "Overview", icon: LayoutGrid },
+  { key: "home", label: "Home", icon: House },
   { key: "clients", label: "Clients", icon: Users },
   { key: "estimates", label: "Estimates", icon: FileText },
   { key: "schedule", label: "Schedule", icon: CalendarDays },
@@ -39,7 +39,26 @@ const INSIGHTS: NavItem[] = [
 const SETTINGS: NavItem = { key: "settings", label: "Settings", icon: SettingsIcon };
 const LABEL = Object.fromEntries([...WORKSPACE, ...INSIGHTS, SETTINGS].map((n) => [n.key, n.label])) as Record<View, string>;
 
-/** The Timberline mark: a pine in two chevron tiers on a footed trunk. */
+/** Owner Mobile: four thumb tabs and a More sheet for everything else. */
+const MOBILE_TABS: NavItem[] = [
+  { key: "home", label: "Home", icon: House },
+  { key: "estimates", label: "Quotes", icon: FileText },
+  { key: "schedule", label: "Schedule", icon: CalendarDays },
+  { key: "jobs", label: "Jobs", icon: ClipboardList },
+];
+const MORE: NavItem[] = [
+  { key: "clients", label: "Clients", icon: Users },
+  { key: "equipment", label: "Equipment", icon: Truck },
+  { key: "reports", label: "Reports", icon: ChartNoAxesColumn },
+  { key: "growth", label: "Growth", icon: Sprout },
+  SETTINGS,
+];
+const OTHER_VIEWS = [
+  { href: "/sales", label: "Sales View", sub: "Estimator's phone: stops, quoting, leads", icon: Footprints },
+  { href: "/crew", label: "Crew View", sub: "Foreman's phone: today's work order", icon: HardHat },
+];
+
+/** The ArborFleet mark: a pine in two chevron tiers on a footed trunk. */
 export function Logo({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 342 346" className={className} aria-hidden fill="#AEEA7A">
@@ -74,13 +93,15 @@ function Treeline() {
   );
 }
 
-/** What the bell holds: the same open items the Overview lists, one click from where each is fixed. */
+/** What the bell holds: the same open items Home lists, one click from where each is fixed. */
 function Notifications({ onLeads, onClose }: { onLeads: () => void; onClose: () => void }) {
-  const { jobs, blocks, go, quotedLeadIds, leads } = useStore();
+  const { jobs, blocks, go, quotedLeadIds, leads, changeOrders } = useStore();
   const { work } = useWork();
+  const addons = changeOrders.filter((c) => c.status === "office");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const away = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
+    // The phone and desktop headers each hold one of these; only the one on screen listens.
+    const away = (e: MouseEvent) => ref.current?.getClientRects().length && !ref.current.contains(e.target as Node) && onClose();
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
@@ -93,12 +114,13 @@ function Notifications({ onLeads, onClose }: { onLeads: () => void; onClose: () 
   const open = openLeads(quotedLeadIds, leads);
   const overdue = unpaidWork(work).filter((w) => w.overdue);
   const items = [
+    addons.length > 0 && { key: "a", dot: "bg-lime", title: `${addons.length} crew ${addons.length === 1 ? "add-on needs" : "add-ons need"} your OK`, sub: `${addons[0].client} · ${usd(addons.reduce((s, c) => s + c.suggested, 0))} suggested`, run: () => go("home") },
     conflict && { key: "c", dot: "bg-conflict", title: `${equipName(conflict.equip)} double-booked ${DAYS[conflict.day].short}`, sub: conflict.jobs.map((j) => lastName(j.customer.name)).join(" and "), run: () => go("schedule", { conflict: true }) },
     open.length > 0 && { key: "l", dot: "bg-orange", title: `${open.length} ${open.length === 1 ? "lead needs" : "leads need"} an estimate`, sub: `${usd(open.reduce((s, l) => s + l.estValue, 0))} in potential work`, run: onLeads },
     overdue.length > 0 && { key: "o", dot: "bg-gold", title: `${overdue.length} overdue ${overdue.length === 1 ? "invoice" : "invoices"}`, sub: `${usd(overdue.reduce((s, w) => s + w.value, 0))} outstanding`, run: () => go("jobs", { jobsFilter: "unpaid" }) },
   ].filter((x): x is Exclude<typeof x, false | undefined> => !!x);
   return (
-    <motion.div ref={ref} role="dialog" aria-label="Notifications" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: EASE }} className="absolute right-0 top-[calc(100%+8px)] z-40 w-[320px] rounded-xl bg-white p-1.5 shadow-pop ring-1 ring-line-strong">
+    <motion.div ref={ref} role="dialog" aria-label="Notifications" initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.14, ease: EASE }} className="z-40 rounded-xl bg-white p-1.5 text-ink shadow-pop ring-1 ring-line-strong max-md:fixed max-md:inset-x-3 max-md:top-[60px] md:absolute md:right-0 md:top-[calc(100%+8px)] md:w-[320px]">
       <p className="px-2.5 pb-1 pt-2 text-xs font-medium text-muted">Notifications</p>
       {items.map((it) => (
         <button key={it.key} onClick={() => { onClose(); it.run(); }} className="flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-canvas">
@@ -115,8 +137,9 @@ function Notifications({ onLeads, onClose }: { onLeads: () => void; onClose: () 
 }
 
 export function Shell() {
-  const { view, navKey, go, jobs, blocks, drawer, closeDrawer, estimateOpen, setEstimateOpen } = useStore();
+  const { view, navKey, go, jobs, blocks, drawer, closeDrawer, estimateOpen, setEstimateOpen, changeOrders, quotedLeadIds, leads } = useStore();
   const { work } = useWork();
+  const [more, setMore] = useState(false);
   const [palette, setPalette] = useState(false);
   const [inbox, setInbox] = useState(false);
   const [bell, setBell] = useState(false);
@@ -142,6 +165,10 @@ export function Shell() {
 
   const conflict = findConflicts(boardJobs(jobs), blocks).length > 0;
   const pipeline = pipelineOf(work).length;
+  const pendingAddons = changeOrders.filter((c) => c.status === "office").length;
+  /** What the phone's bell counts: one per kind of thing waiting, add-on approvals first. */
+  const alerts = pendingAddons + (conflict ? 1 : 0) + (openLeads(quotedLeadIds, leads).length ? 1 : 0) + (unpaidWork(work).some((w) => w.overdue) ? 1 : 0);
+  const inMore = MORE.some((n) => n.key === view);
 
   const navButton = (n: NavItem) => {
     const on = view === n.key;
@@ -171,12 +198,12 @@ export function Shell() {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="flex h-dvh min-w-[1180px] overflow-hidden bg-canvas">
-        <aside className={cx("relative z-30 flex shrink-0 flex-col overflow-hidden bg-rail text-white transition-[width] duration-200", slim ? "w-[68px]" : "w-[232px]")}>
+      <div className="flex h-dvh overflow-hidden bg-canvas md:min-w-[1180px]">
+        <aside className={cx("relative z-30 hidden shrink-0 flex-col overflow-hidden bg-rail text-white transition-[width] duration-200 md:flex", slim ? "w-[68px]" : "w-[232px]")}>
           <Treeline />
           <div className={cx("relative flex h-[72px] shrink-0 items-center gap-2.5", slim ? "justify-center" : "px-5")}>
             <Logo className="size-[30px] shrink-0" />
-            {!slim && <p className="text-[23px] font-bold tracking-[-0.025em]">Timberline</p>}
+            {!slim && <p className="text-[23px] font-bold tracking-[-0.025em]">ArborFleet</p>}
           </div>
 
           {!slim && (
@@ -199,10 +226,14 @@ export function Shell() {
 
           <div className={cx("relative space-y-1 pb-3", slim ? "px-2.5" : "px-3.5")}>
             {!slim && (
-              <Link href="/crew" className="group flex h-8 items-center justify-between rounded-lg px-3 text-xs font-medium text-sage transition-colors duration-150 hover:bg-white/[0.05] hover:text-white">
-                Crew View
-                <span aria-hidden className="transition-transform duration-150 group-hover:translate-x-0.5">→</span>
-              </Link>
+              <div className="grid grid-cols-2 gap-1">
+                {OTHER_VIEWS.map((v) => (
+                  <Link key={v.href} href={v.href} className="group flex h-8 items-center justify-between whitespace-nowrap rounded-lg px-2.5 text-xs font-medium text-sage transition-colors duration-150 hover:bg-white/[0.05] hover:text-white">
+                    {v.label}
+                    <span aria-hidden className="transition-transform duration-150 group-hover:translate-x-0.5">→</span>
+                  </Link>
+                ))}
+              </div>
             )}
             {navButton(SETTINGS)}
             <button onClick={() => go("settings")} title={`${COMPANY.owner} · Owner`} className={cx("mt-2 flex w-full items-center gap-3 border-t border-white/10 pt-3 text-left", slim ? "justify-center" : "px-2")}>
@@ -221,7 +252,25 @@ export function Shell() {
         </aside>
 
         <div className="relative flex min-w-0 flex-1 flex-col">
-          <header className="relative z-30 flex h-[60px] shrink-0 items-center gap-4 border-b border-line bg-white px-6 shadow-[0_1px_3px_rgb(12_43_30/0.05)]">
+          {/* Owner Mobile: brand, what is waiting, and the one thing an owner starts from a phone */}
+          <header className="relative z-30 flex h-[52px] shrink-0 items-center gap-2.5 border-b border-line bg-white px-3.5 shadow-[0_1px_3px_rgb(12_43_30/0.05)] md:hidden" data-testid="mobile-topbar">
+            <button type="button" onClick={() => go("home")} aria-label="ArborFleet, go to Home" className="flex min-w-0 items-center gap-2.5">
+              <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-rail"><Logo className="size-[18px]" /></span>
+              <span className="truncate text-[19px] font-bold tracking-[-0.025em] text-ink">ArborFleet</span>
+            </button>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <button type="button" onClick={() => setBell((v) => !v)} aria-label={`Alerts: ${alerts} waiting`} aria-expanded={bell} data-testid="mobile-alerts" className="relative grid size-10 place-items-center rounded-lg text-muted transition-colors hover:bg-warm hover:text-ink">
+                <Bell className="size-5" strokeWidth={1.75} />
+                {alerts > 0 && <span className={cx("num absolute right-1 top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] font-bold leading-none ring-2 ring-white", pendingAddons ? "bg-rail text-lime" : "bg-orange text-white")} data-testid="mobile-alerts-badge">{alerts}</span>}
+              </button>
+              <button type="button" onClick={() => setEstimateOpen(true)} data-testid="mobile-new-quote" className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg bg-emerald pl-2.5 pr-3 text-[13px] font-semibold text-white transition duration-150 hover:bg-emerald-hover active:scale-[0.98]">
+                <Plus className="size-4" strokeWidth={2.5} />Quote
+              </button>
+            </div>
+            {bell && <Notifications onLeads={() => setInbox(true)} onClose={closeBell} />}
+          </header>
+
+          <header className="relative z-30 hidden h-[60px] shrink-0 items-center gap-4 border-b border-line bg-white px-6 shadow-[0_1px_3px_rgb(12_43_30/0.05)] md:flex">
             <div className="flex w-[240px] shrink-0 items-center gap-3">
               <button onClick={() => setSlim((v) => !v)} aria-label={slim ? "Expand sidebar" : "Collapse sidebar"} aria-pressed={slim} className="-ml-1.5 grid size-8 place-items-center rounded-lg text-muted transition-colors hover:bg-warm hover:text-ink">
                 <PanelLeft className="size-[18px]" strokeWidth={1.75} />
@@ -233,7 +282,7 @@ export function Shell() {
             <button
               onClick={() => setPalette(true)}
               className="mx-auto flex h-9 w-full max-w-[440px] items-center gap-2.5 rounded-lg border border-line-strong bg-canvas px-3 text-left text-[13px] text-muted transition hover:border-faint/60"
-              aria-label="Open search and Ask Timberline"
+              aria-label="Open search and Ask ArborFleet"
             >
               <Search className="size-4 shrink-0" />
               <span className="min-w-0 flex-1 truncate">{COMMAND_PLACEHOLDER}</span>
@@ -242,13 +291,13 @@ export function Shell() {
 
             <div className="flex shrink-0 items-center justify-end gap-2">
               <LeadInboxButton onOpen={() => setInbox(true)} expanded={inbox} />
-              <button onClick={() => setPalette(true)} aria-label="Help: ask Timberline" className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-warm hover:text-ink"><CircleHelp className="size-[18px]" strokeWidth={1.75} /></button>
+              <button onClick={() => setPalette(true)} aria-label="Help: ask ArborFleet" className="grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-warm hover:text-ink"><CircleHelp className="size-[18px]" strokeWidth={1.75} /></button>
               <div className="relative">
                 <button onClick={() => setBell((v) => !v)} aria-label="Notifications" aria-expanded={bell} className="relative grid size-9 place-items-center rounded-lg text-muted transition-colors hover:bg-warm hover:text-ink">
                   <Bell className="size-[18px]" strokeWidth={1.75} />
-                  {conflict && <span className="absolute right-2 top-2 size-2 rounded-full bg-orange ring-2 ring-white" />}
+                  {(conflict || pendingAddons > 0) && <span className="absolute right-2 top-2 size-2 rounded-full bg-orange ring-2 ring-white" />}
                 </button>
-                {bell && <Notifications onLeads={() => setInbox(true)} onClose={closeBell} />}
+                {bell && <span className="max-md:hidden"><Notifications onLeads={() => setInbox(true)} onClose={closeBell} /></span>}
               </div>
               <span className="mx-1 h-5 w-px bg-line-strong" aria-hidden />
               <button
@@ -266,7 +315,7 @@ export function Shell() {
             <AnimatePresence mode="wait" initial={false} onExitComplete={resetScroll}>
               <motion.div
                 key={navKey}
-                className="mx-auto max-w-[1400px] px-8 pb-8 pt-7"
+                className="mx-auto max-w-[1400px] px-4 pb-[calc(88px+env(safe-area-inset-bottom))] pt-4 md:px-8 md:pb-8 md:pt-7"
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0, transition: { duration: 0.24, ease: EASE } }}
                 exit={{ opacity: 0, transition: { duration: 0.1 } }}
@@ -283,7 +332,62 @@ export function Shell() {
               </motion.div>
             </AnimatePresence>
           </motion.main>
+
+          <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_3px_rgb(12_43_30/0.05)] md:hidden" aria-label="Primary" data-testid="mobile-nav">
+            {MOBILE_TABS.map((n) => {
+              const on = view === n.key && !more;
+              return (
+                <button key={n.key} type="button" onClick={() => { setMore(false); go(n.key); }} aria-current={on ? "page" : undefined} data-mobile-nav={n.key} className={cx("relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", on ? "text-emerald" : "text-muted")}>
+                  {on && <motion.span layoutId="mobile-nav-pill" transition={SPRING} className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-emerald" />}
+                  <span className="relative">
+                    <n.icon className="size-[22px]" strokeWidth={on ? 2 : 1.75} />
+                    {n.key === "estimates" && pipeline > 0 && <span className="num absolute -right-2.5 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-pill px-1 text-[10px] font-bold leading-none text-ink ring-2 ring-white">{pipeline}</span>}
+                    {n.key === "schedule" && conflict && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-gold ring-2 ring-white" role="img" aria-label="Equipment conflict on the schedule" />}
+                    {n.key === "home" && pendingAddons > 0 && <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-orange ring-2 ring-white" role="img" aria-label="Add-on waiting for approval" />}
+                  </span>
+                  {n.label}
+                </button>
+              );
+            })}
+            <button type="button" onClick={() => setMore((v) => !v)} aria-expanded={more} aria-current={inMore && !more ? "page" : undefined} data-mobile-nav="more" className={cx("relative flex h-[60px] min-w-0 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-colors", more || inMore ? "text-emerald" : "text-muted")}>
+              {(more || inMore) && <motion.span layoutId="mobile-nav-pill" transition={SPRING} className="absolute inset-x-5 top-0 h-[3px] rounded-b-full bg-emerald" />}
+              <Ellipsis className="size-[22px]" strokeWidth={more || inMore ? 2 : 1.75} />
+              More
+            </button>
+          </nav>
         </div>
+
+        {/* More: the rest of the office, and the two field views */}
+        <AnimatePresence>
+          {more && (
+            <div key="more" className="fixed inset-0 z-40 flex items-end md:hidden" role="dialog" aria-modal="true" aria-label="More">
+              <Scrim onClose={() => setMore(false)} label="Close menu" />
+              <motion.div className="relative w-full rounded-t-2xl bg-white pb-[calc(12px+env(safe-area-inset-bottom))] shadow-pop" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%", transition: { duration: 0.18 } }} transition={{ duration: 0.26, ease: EASE }} data-testid="more-sheet">
+                <span className="mx-auto mt-2.5 block h-1 w-9 rounded-full bg-line-strong" aria-hidden />
+                <ul className="mt-2 grid grid-cols-1 px-2.5">
+                  {MORE.map((n) => (
+                    <li key={n.key}>
+                      <button type="button" onClick={() => { setMore(false); go(n.key); }} aria-current={view === n.key ? "page" : undefined} data-more={n.key} className={cx("flex h-[52px] w-full items-center gap-3.5 rounded-xl px-3 text-left text-[15px] font-semibold transition-colors", view === n.key ? "bg-tint text-emerald" : "text-ink active:bg-canvas")}>
+                        <n.icon className={cx("size-5 shrink-0", view === n.key ? "text-emerald" : "text-muted")} strokeWidth={1.75} />
+                        <span className="flex-1">{n.label}</span>
+                        <ChevronRight className="size-4 text-faint" aria-hidden />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="mx-4 mt-2 grid grid-cols-2 gap-2.5 border-t border-line pt-3.5">
+                  {OTHER_VIEWS.map((v) => (
+                    <Link key={v.href} href={v.href} className="flex min-w-0 flex-col rounded-xl border border-line bg-canvas px-3.5 py-3 transition-colors active:bg-warm" data-testid={`more-link-${v.href.slice(1)}`}>
+                      <v.icon className="size-5 text-emerald" strokeWidth={1.75} />
+                      <span className="mt-2 whitespace-nowrap text-sm font-semibold text-ink">{v.label} <span aria-hidden>→</span></span>
+                      <span className="mt-0.5 text-xs leading-snug text-muted">{v.sub}</span>
+                    </Link>
+                  ))}
+                </div>
+              </motion.div>
+            </div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence>
           {drawer && (

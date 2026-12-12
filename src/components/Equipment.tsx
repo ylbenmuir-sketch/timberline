@@ -40,7 +40,7 @@ function BlockService({ onClose }: { onClose: () => void }) {
       initial={{ opacity: 0, y: -4, scale: 0.98 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ duration: 0.16, ease: EASE }}
-      className="absolute right-0 top-full z-40 mt-2 w-[280px] space-y-3 rounded-xl bg-white p-4 text-left shadow-pop ring-1 ring-rail/10"
+      className="absolute top-full z-40 mt-2 w-[280px] space-y-3 rounded-xl bg-white p-4 text-left shadow-pop ring-1 ring-rail/10 max-md:left-0 md:right-0"
     >
       <p className="text-sm font-semibold">Block for service</p>
       <label className="block text-xs font-medium text-muted">Machine
@@ -111,15 +111,15 @@ export function Equipment() {
       </PageHeader>
 
       <section className={CARD} aria-label="Fleet schedule">
-        <div className="flex h-[60px] items-center gap-3 px-5">
+        <div className="flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-5 md:py-0">
           <h2 className="text-[15px] font-semibold tracking-tight">Fleet schedule</h2>
-          <span className="ml-3 flex gap-1.5">
+          <span className="ml-3 flex gap-1.5 max-md:hidden">
             <button disabled aria-label="Previous week" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-white text-muted disabled:opacity-60"><ChevronLeft className="size-4" /></button>
             <button disabled aria-label="Next week" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-white text-muted disabled:opacity-60"><ChevronRight className="size-4" /></button>
           </span>
-          <p className="num ml-1 whitespace-nowrap text-sm font-medium">Dec 14 – 18, 2026</p>
+          <p className="num whitespace-nowrap text-sm font-medium max-md:text-muted md:ml-1">Dec 14 – 18, 2026</p>
           <Tabs<Mode>
-            className="ml-auto"
+            className="ml-auto max-md:hidden"
             label="Fleet view"
             value={mode}
             onChange={(v) => (v === "month" ? toast("Month view opens with the next billing cycle · showing this week", "info") : setMode(v))}
@@ -127,6 +127,43 @@ export function Equipment() {
           />
         </div>
 
+        {/* Phone: one card per machine, its five days as a strip */}
+        <ul className="divide-y divide-line border-t border-line md:hidden" data-testid="equipment-cards">
+          {EQUIPMENT.map((e) => {
+            const out = week.filter((j) => j.equipment.includes(e.id));
+            return (
+              <li key={e.id} className="px-4 py-3.5">
+                <div className="flex items-center gap-3.5">
+                  <EquipIcon id={e.id} className="h-10 w-[60px] shrink-0" />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="truncate text-sm font-semibold">{e.name}</p>
+                    <p className="num mt-1 text-xs text-muted">{e.code} · ${e.rate}/hr · {new Set(out.map((j) => j.day)).size} of 5 days out</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-5 gap-1.5">
+                  {DAYS.map((d, day) => {
+                    const jobs = using(e.id, day);
+                    const block = blockAt(e.id, day);
+                    const clash = new Set(jobs.map((j) => j.crew)).size > 1 || (!!block && jobs.length > 0);
+                    const cell = "flex h-11 min-w-0 flex-col items-center justify-center rounded-lg text-[11px] font-semibold leading-tight";
+                    const label = <span className={cx("num text-[10px] font-medium uppercase tracking-[0.04em]", day === TODAY.dayIndex ? "text-emerald" : "opacity-70")}>{d.short}</span>;
+                    return clash ? (
+                      <button key={d.short} type="button" onClick={() => go("schedule", { conflict: true })} aria-label={`${e.short} conflict ${d.short}`} className={cx(cell, "bg-danger-tint text-over ring-1 ring-coral-line")}>{label}<TriangleAlert className="size-3.5" /></button>
+                    ) : block ? (
+                      <button key={d.short} type="button" onClick={() => { clearIron(e.id, day); toast(`${e.short} back in service ${d.short} ${d.date}`, "info"); }} aria-label={`${e.short} in service ${d.short}: ${block.reason}. Return to service.`} className={cx(cell, "bg-pill/80 text-muted")}>{label}<Wrench className="size-3.5" /></button>
+                    ) : jobs.length > 0 ? (
+                      <button key={d.short} type="button" onClick={() => openJob(jobs[0].id)} aria-label={`${e.short} with Crew ${jobs[0].crew} ${d.short}`} className={cx(cell, CREW_TINT[jobs[0].crew], CREW_TEXT[jobs[0].crew])}>{label}<span>Crew {jobs[0].crew}</span></button>
+                    ) : (
+                      <span key={d.short} className={cx(cell, "text-faint ring-1 ring-line")}>{label}<span className="font-medium">Open</span></span>
+                    );
+                  })}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="max-md:hidden">
         {mode === "list" ? (
           <table className="w-full border-t border-line text-[13px]">
             <thead>
@@ -224,9 +261,10 @@ export function Equipment() {
             ))}
           </>
         )}
+        </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
         <Card label="Utilization">
           <CardHead title="Utilization" meta="This week" />
           <div className="px-5 pb-5">
@@ -239,7 +277,7 @@ export function Equipment() {
                 <span key={i} className={cx("h-3 flex-1 rounded-full", c === "booked" ? "bg-emerald" : c === "service" ? "bg-gold" : "bg-pill")} />
               ))}
             </div>
-            <p className="num mt-4 flex gap-5 text-xs text-muted">
+            <p className="num mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-xs text-muted">
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-emerald" />{booked} booked</span>
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-gold" />{service} in service</span>
               <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-pill ring-1 ring-line-strong" />{cells.length - booked - service} available</span>

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Mous
 import { AnimatePresence, MotionConfig, motion, useMotionValueEvent, useReducedMotion, useScroll, useTransform } from "framer-motion";
 import { ArrowRight, BarChart3, CalendarRange, Check, ChevronDown, Clock, Gift, LoaderCircle, Minus, Moon, PenLine, PhoneCall, ShieldCheck, Smartphone, Sparkles, TrendingDown, TriangleAlert, Wrench, X } from "lucide-react";
 import { AnimatedNumber, CARD, DemoLink, EASE, PineTexture, Reveal, SectionHead, Wordmark, btn, cx, usd } from "./bits";
-import { CrewPhonePreview, OverviewFrame, QuotePreview, SchedulePreview, WaterfallPreview } from "./Previews";
+import { CrewPhonePreview, HomeFrame, QuotePreview, SchedulePreview, WaterfallPreview } from "./Previews";
 
 const WRAP = "mx-auto w-full max-w-[1180px] px-5 sm:px-8";
 
@@ -35,7 +35,7 @@ function Nav() {
   return (
     <header className={cx("sticky top-0 z-40 border-b backdrop-blur-xl backdrop-saturate-150 transition-[background-color,border-color,box-shadow] duration-300", scrolled ? "border-line bg-white shadow-card" : "border-transparent bg-canvas/40")}>
       <nav aria-label="Main" className={cx(WRAP, "flex h-16 items-center justify-between gap-2 sm:gap-4")}>
-        <a href="#top" onClick={jump("top")} aria-label="Timberline, back to top"><Wordmark /></a>
+        <a href="#top" onClick={jump("top")} aria-label="ArborFleet, back to top"><Wordmark /></a>
         <ul className="hidden items-center gap-1 lg:flex">
           {LINKS.map(([id, label]) => (
             <li key={id}>
@@ -110,7 +110,7 @@ function Hero() {
       <div ref={frame} className={cx(WRAP, "relative mt-[72px] sm:mt-14")} style={{ perspective: 1800 }}>
         <motion.div initial={{ opacity: 0, y: 60 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.9, ease: EASE, delay: 0.45 }} className="relative">
           <motion.div style={{ y, rotateX, scale, transformOrigin: "50% 0%" }}>
-            <OverviewFrame />
+            <HomeFrame />
           </motion.div>
 
           {/* On phones the badge rides with the preview, parked in the gap above it, so it can never cover the window title. */}
@@ -263,12 +263,12 @@ function Guide() {
       <PineTexture />
       <div className={cx(WRAP, "relative")}>
         <Reveal className="mx-auto max-w-4xl text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lime">Why Timberline exists</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-lime">Why ArborFleet exists</p>
           <blockquote className="mt-6 text-balance text-[30px] font-semibold leading-[1.15] tracking-[-0.03em] sm:text-[46px]">
             “I’ve run the saw. I’ve priced the removals. I know why crews refuse to punch timers.”
           </blockquote>
           <p className="mx-auto mt-7 max-w-2xl text-pretty text-[16px] leading-relaxed text-mist sm:text-lg">
-            Timberline was built by a former tree company owner for multi-crew arborists. It handles the handful of things a tree company fights with every week, and leaves out the clutter built for every other trade.
+            ArborFleet was built by a former tree company owner for multi-crew arborists. It handles the handful of things a tree company fights with every week, and leaves out the clutter built for every other trade.
           </p>
         </Reveal>
         <div className="mx-auto mt-12 grid max-w-4xl gap-px overflow-hidden rounded-2xl bg-white/10 sm:grid-cols-3">
@@ -357,12 +357,12 @@ function Compare() {
   return (
     <section id="compare" className="scroll-mt-16 bg-warm py-20 sm:py-28">
       <div className={WRAP}>
-        <SectionHead eyebrow="Timberline vs. Jobber / SingleOps" title="Same week, two very different Fridays." sub="Generic field-service software has to work for plumbers, maids and lawn crews. Here is what that costs a tree company, one headache at a time." />
+        <SectionHead eyebrow="ArborFleet vs. Jobber / SingleOps" title="Same week, two very different Fridays." sub="Generic field-service software has to work for plumbers, maids and lawn crews. Here is what that costs a tree company, one headache at a time." />
         <Reveal className="mt-12">
           <div className={cx(CARD, "overflow-hidden shadow-lift")}>
             <div className="hidden grid-cols-[minmax(0,0.8fr)_minmax(0,1.1fr)_minmax(0,1.1fr)] border-b border-line md:grid">
               <p className="px-6 py-5 text-xs font-semibold uppercase tracking-[0.1em] text-faint">What breaks your week</p>
-              <p className="border-x border-emerald/20 bg-tint px-6 py-5 text-[15px] font-semibold text-emerald">Your week with Timberline</p>
+              <p className="border-x border-emerald/20 bg-tint px-6 py-5 text-[15px] font-semibold text-emerald">Your week with ArborFleet</p>
               <p className="px-6 py-5 text-[15px] font-semibold text-muted">Your week on Jobber / SingleOps</p>
             </div>
             {ROWS.map(([what, us, them], i) => (
@@ -370,7 +370,7 @@ function Compare() {
                 <p className="px-5 pb-1 pt-5 text-[15px] font-semibold text-ink md:px-6 md:py-5">{what}</p>
                 <p className="flex gap-3 px-5 py-2.5 text-sm leading-relaxed text-ink md:border-x md:border-emerald/20 md:bg-tint/60 md:px-6 md:py-5">
                   <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-emerald text-white"><Check className="size-3" strokeWidth={3} /></span>
-                  <span><span className="font-semibold text-emerald md:hidden">Your week with Timberline: </span>{us}</span>
+                  <span><span className="font-semibold text-emerald md:hidden">Your week with ArborFleet: </span>{us}</span>
                 </p>
                 <p className="flex gap-3 px-5 pb-5 pt-1 text-sm leading-relaxed text-muted md:px-6 md:py-5">
                   <span className="mt-0.5 grid size-5 shrink-0 place-items-center rounded-full bg-pill text-faint"><Minus className="size-3" strokeWidth={3} /></span>
@@ -502,7 +502,7 @@ function Offer({ onClaim }: { onClaim: (pick: Pick) => void }) {
           <article data-testid="plan-growth" className={cx(CARD, "grid gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.5fr)] lg:gap-10")}>
             <div className="flex flex-col">
               <p className="inline-flex h-7 items-center gap-1.5 self-start rounded-full bg-tint px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-emerald"><Sparkles className="size-3.5" aria-hidden />Optional add-on</p>
-              <h3 className="mt-4 text-xl font-semibold tracking-[-0.02em] text-ink">Timberline Growth Add-On</h3>
+              <h3 className="mt-4 text-xl font-semibold tracking-[-0.02em] text-ink">ArborFleet Growth Add-On</h3>
               <p className="mt-3 flex items-baseline gap-2">
                 <span className="text-[40px] font-semibold leading-none tracking-[-0.03em] text-ink">+$99</span>
                 <span className="text-base text-muted">/mo</span>
@@ -642,7 +642,7 @@ function ClaimModal({ initial, onClose }: { initial: Pick; onClose: () => void }
                 <label data-testid="claim-growth" className={cx("mt-2.5 flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 transition-colors duration-150", growth ? "border-emerald bg-tint" : "border-line-strong bg-white hover:border-emerald/40")}>
                   <input type="checkbox" name="growth" checked={growth} onChange={(e) => setGrowth(e.target.checked)} className="size-[18px] shrink-0 accent-[#146c43]" />
                   <span className="min-w-0 leading-tight">
-                    <span className="block text-sm font-semibold text-ink">+ Timberline Growth $99/mo</span>
+                    <span className="block text-sm font-semibold text-ink">+ ArborFleet Growth $99/mo</span>
                     <span className="mt-0.5 block text-[11px] text-muted">Optional. Missed-call text-back, after-hours answering, reviews.</span>
                   </span>
                 </label>
@@ -681,7 +681,7 @@ const FAQ = [
   ["How hard is switching from Jobber?", "You don’t rip anything out on day one. Founding members get hands-on setup help: send us your client and pricebook export and we load it with you. Then test it on 1 crew for 14 days while the rest of the company runs as usual."],
   ["What does it cost, and what’s the catch?", "Starter is $79/mo for up to 2 crews and Fleet is $139/mo for unlimited crews and iron. Those are Founding rates, locked for life for the first 20 companies. Unlimited users, no per-seat fees and no 12-month contract. Growth is an optional +$99/mo add-on."],
   ["What if my crews have no cell signal?", "The crew view is built for bad cell service. The day’s work orders, photos and site alerts stay on the phone, so a foreman in a dead zone can still see exactly what to cut. Updates go through when the truck is back in range."],
-  ["Do I still need QuickBooks?", "Yes, and you should keep it. Timberline runs the field and shows job profit, and QuickBooks stays your books. Invoices and payments go across through a QuickBooks-ready export and sync, so your bookkeeper keeps working the way they do now."],
+  ["Do I still need QuickBooks?", "Yes, and you should keep it. ArborFleet runs the field and shows job profit, and QuickBooks stays your books. Invoices and payments go across through a QuickBooks-ready export and sync, so your bookkeeper keeps working the way they do now."],
   ["Can I test it right now?", "Yes. The live demo is the real product loaded with a sample tree company. There’s no signup and no sales call. Open it and click around."],
 ];
 
@@ -740,7 +740,7 @@ function Final() {
             ))}
             <li><a href="#faq" onClick={jump("faq")} className="transition-colors hover:text-white">FAQ</a></li>
           </ul>
-          <p className="text-[13px] text-sage/80">© 2026 Timberline. Built for tree people.</p>
+          <p className="text-[13px] text-sage/80">© 2026 ArborFleet. Built for tree people.</p>
         </div>
       </div>
     </footer>

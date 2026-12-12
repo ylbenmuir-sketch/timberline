@@ -10,7 +10,7 @@ export const EASE = [0.2, 0.8, 0.2, 1] as const;
 export const usd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
 export const CARD = "rounded-2xl border border-line bg-white shadow-card";
 
-/** The Timberline mark: a pine in two chevron tiers on a footed trunk. */
+/** The ArborFleet mark: a pine in two chevron tiers on a footed trunk. */
 export function Logo({ className, fill = "#AEEA7A" }: { className?: string; fill?: string }) {
   return (
     <svg viewBox="0 0 342 346" className={className} aria-hidden fill={fill}>
@@ -27,7 +27,7 @@ export function Wordmark({ dark }: { dark?: boolean }) {
       <span className={cx("grid size-8 place-items-center rounded-[9px]", dark ? "bg-white/10" : "bg-rail")}>
         <Logo className="size-[18px]" />
       </span>
-      <span className={cx("text-[17px] font-semibold tracking-[-0.02em]", dark ? "text-white" : "text-ink")}>Timberline</span>
+      <span className={cx("text-[17px] font-semibold tracking-[-0.02em]", dark ? "text-white" : "text-ink")}>ArborFleet</span>
     </span>
   );
 }

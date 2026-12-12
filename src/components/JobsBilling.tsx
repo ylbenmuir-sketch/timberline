@@ -31,7 +31,7 @@ const TD = "px-3 py-3 first:pl-5 last:pr-4";
 const short = (h: number) => (Number.isInteger(h) ? `${h}` : h.toFixed(1));
 
 /** Hours against the quote: live off the geofence on site, flagged once they pass 120% of the quote. */
-function HoursUsed({ w }: { w: WorkItem }) {
+function HoursUsed({ w, compact }: { w: WorkItem; compact?: boolean }) {
   const live = w.job?.status === "onsite";
   const min = useOnsiteMinutes(live ? w.job : undefined);
   const act = w.actHrs ?? (live ? min / 60 : null);
@@ -39,6 +39,8 @@ function HoursUsed({ w }: { w: WorkItem }) {
   if (act === null) return <span className="text-muted">{short(w.estHrs)} hrs est.</span>;
   const over = act > w.estHrs * 1.1;
   const flagged = isOverrun(act, w.estHrs);
+  // One line on a phone card: the figures, coloured when they have run over.
+  if (compact) return <span className={cx("whitespace-nowrap", over || flagged ? "font-semibold text-over" : "text-muted")}>{live ? act.toFixed(1) : short(act)} / {short(w.estHrs)} hrs{flagged ? " · overrun" : ""}</span>;
   return (
     <span className="block w-[112px]">
       <span className={cx("block", over || flagged ? "font-semibold text-over" : "text-ink")}>
@@ -117,10 +119,10 @@ export function JobsBilling() {
           label="Filter by status"
           value={tab}
           onChange={setTab}
-          className="px-5 pt-1"
+          className="px-4 pt-1 md:px-5"
           items={TABS.map((t) => ({ ...t, count: jobs.filter((w) => inTab(w, t.key)).length }))}
           right={
-            <span className="flex shrink-0 items-center gap-2 pb-2.5">
+            <span className="hidden shrink-0 items-center gap-2 pb-2.5 md:flex">
               <label className="flex h-9 w-[220px] items-center gap-2 rounded-lg border border-line-strong bg-white px-3 transition focus-within:border-emerald/60 focus-within:ring-2 focus-within:ring-emerald/15">
                 <Search className="size-4 shrink-0 text-faint" />
                 <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search jobs" aria-label="Search jobs" className="w-full min-w-0 bg-transparent text-[13px] outline-none placeholder:text-faint" />
@@ -130,7 +132,44 @@ export function JobsBilling() {
             </span>
           }
         />
-        <table className="w-full text-[13px]">
+        <div className="flex items-center gap-2 px-4 py-3 md:hidden">
+          <label className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-lg border border-line-strong bg-white px-3 transition focus-within:border-emerald/60 focus-within:ring-2 focus-within:ring-emerald/15">
+            <Search className="size-4 shrink-0 text-faint" />
+            <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search jobs" aria-label="Search jobs" className="w-full min-w-0 bg-transparent text-sm outline-none placeholder:text-faint" />
+          </label>
+          <Btn size="lg" aria-pressed={sortValue} aria-label="Sort by highest value" onClick={() => setSortValue((v) => !v)} className={cx("!h-10 !px-3", sortValue && "!border-emerald/40 !text-emerald")}><ListFilter className="size-4" /></Btn>
+        </div>
+        <ul className="divide-y divide-line border-t border-line md:hidden" data-testid="job-cards">
+          {rows.map((w) => {
+            const a = action(w);
+            return (
+              <li key={w.id}>
+                <div role="button" tabIndex={0} onClick={() => openJob(w.id)} onKeyDown={(e) => e.key === "Enter" && e.target === e.currentTarget && openJob(w.id)} className="cursor-pointer px-4 py-3.5 transition-colors active:bg-canvas">
+                  <div className="flex items-start gap-3">
+                    <Avatar name={w.client} />
+                    <div className="min-w-0 flex-1 leading-tight">
+                      <p className="flex items-baseline justify-between gap-3">
+                        <span className="truncate text-sm font-semibold">{w.client}</span>
+                        <span className="num shrink-0 text-[15px] font-semibold">{usd(w.value)}</span>
+                      </p>
+                      <p className="mt-1 truncate text-[13px] text-ink">{w.scope}</p>
+                      <p className="num mt-1 truncate text-xs text-muted">{w.id} · {w.crew ? `Crew ${w.crew}` : "Unassigned"} · {w.when}</p>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-between gap-3 pl-12">
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <StagePill item={w} />
+                      <span className={cx("num whitespace-nowrap text-xs font-semibold", marginText(w.econ.margin))}>{Math.round(w.econ.margin * 100)}% margin</span>
+                    </span>
+                    {a ? <Btn size="sm" onClick={(e) => { e.stopPropagation(); a.run(); }}>{a.label}</Btn> : <span className="num text-xs text-muted"><HoursUsed w={w} compact /></span>}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+          {rows.length === 0 && <li className="px-4 py-12 text-center text-[13px] text-muted">{q ? `No match for “${query}”.` : "Nothing here right now."}</li>}
+        </ul>
+        <table className="hidden w-full text-[13px] md:table">
           <thead>
             <tr className="bg-canvas/50">
               <Th className="!px-3 first:!pl-5">Client</Th>
@@ -196,7 +235,7 @@ export function JobsBilling() {
           </motion.tbody>
         </table>
         {rows.length > 0 && (
-          <div className="num flex items-center justify-between border-t border-line px-5 py-3 text-xs text-muted">
+          <div className="num flex items-center justify-between border-t border-line px-4 py-3 text-xs text-muted md:px-5">
             <span>1–{rows.length} of {rows.length} jobs</span>
             <span>Total <span className="ml-1.5 text-[13px] font-semibold text-ink"><AnimatedNumber value={total(rows)} /></span></span>
           </div>

@@ -109,14 +109,14 @@ function ShopPopover({ equip, day, blocked, alignRight, onClose }: { equip: Equi
 /** What a job card names as its machine: the first one out, or the crane when one is hired in. */
 const primaryIron = (j: Job) => (j.sub ? "Crane + bucket" : j.equipment.length ? equipName(j.equipment[0]) : "Hand tools");
 
-function JobCard({ job, bad, hot, onOpen }: { job: Job; bad: boolean; hot: EquipId | undefined; onOpen: (id: string) => void }) {
+function JobCard({ job, bad, hot, onOpen, plain }: { job: Job; bad: boolean; hot: EquipId | undefined; onOpen: (id: string) => void; plain?: boolean }) {
   const onsite = job.status === "onsite";
   const min = useOnsiteMinutes(onsite ? job : undefined);
   return (
     <motion.button
-      layoutId={`job-${job.id}`}
+      layoutId={plain ? undefined : `job-${job.id}`}
       transition={SPRING_SOFT}
-      whileHover={{ y: -2 }}
+      whileHover={plain ? undefined : { y: -2 }}
       onClick={() => onOpen(job.id)}
       className={cx(
         "relative block w-full overflow-hidden rounded-lg py-2.5 pl-3.5 pr-2.5 text-left transition-shadow duration-200 hover:shadow-lift",
@@ -162,6 +162,8 @@ export function Schedule() {
   const [shop, setShop] = useState<string | null>(null);
   const [routes, setRoutes] = useState(false);
   const [crews, setCrews] = useState<CrewFilter>("all");
+  /** The day the phone board is showing. */
+  const [mDay, setMDay] = useState(TODAY.dayIndex);
   const { work } = useWork();
   const { week, conflicts, conflict, fix, resolvedFix, resolve, undo } = useConflict();
   const [picking, setPicking] = useState<string | null>(intent?.fillSlot ? `${intent.fillSlot.crew}-${intent.fillSlot.day}` : null);
@@ -206,6 +208,7 @@ export function Schedule() {
       >
         {!stormMode && (
           <Tabs<"day" | "week" | "month">
+            className="max-md:hidden"
             label="Calendar range"
             value="week"
             onChange={(v) => v !== "week" && toast("Week view is the live board in this demo", "info")}
@@ -235,13 +238,13 @@ export function Schedule() {
           <div ref={bannerRef} className={cx("overflow-hidden rounded-xl border transition-colors duration-200", conflict ? "border-coral-line bg-danger-tint" : "border-emerald/15 bg-tint/60", spotlight && "animate-spot")}>
             <AnimatePresence mode="wait" initial={false}>
               {conflict ? (
-                <motion.div key="conflict" role="alert" className="flex min-h-[52px] items-center gap-4 py-2 pl-5 pr-3" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: EASE }}>
+                <motion.div key="conflict" role="alert" className="flex min-h-[52px] flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-4 pr-3 md:flex-nowrap md:py-2 md:pl-5" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: EASE }}>
                   <p className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-over">
                     <TriangleAlert className="size-[18px]" strokeWidth={1.9} />
                     {equipName(conflict.equip)} conflict
                   </p>
-                  <span className="h-5 w-px shrink-0 bg-coral-line" aria-hidden />
-                  <p className="num min-w-0 flex-1 truncate text-sm text-ink/80">
+                  <span className="h-5 w-px shrink-0 bg-coral-line max-md:hidden" aria-hidden />
+                  <p className="num min-w-0 flex-1 text-sm text-ink/80 max-md:basis-full md:truncate">
                     {conflict.maintenance
                       ? `${equipName(conflict.equip)} is in for service ${DAY_NAME[conflict.day]} (${conflict.maintenance.toLowerCase()}) and ${conflict.jobs.map((j) => lastName(j.customer.name)).join(" and ")} ${conflict.jobs.length === 1 ? "needs" : "need"} it.`
                       : `Both crews need the ${equipName(conflict.equip).toLowerCase()} ${DAY_NAME[conflict.day]}.`}
@@ -250,11 +253,11 @@ export function Schedule() {
                   <Btn size="md" onClick={resolve} disabled={!fix}><ArrowLeftRight className="size-4" />Review move</Btn>
                 </motion.div>
               ) : (
-                <motion.div key="clear" className="flex min-h-[52px] items-center gap-3 py-2 pl-5 pr-3" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: EASE }}>
+                <motion.div key="clear" className="flex min-h-[52px] items-center gap-3 py-2 pl-4 pr-3 md:pl-5" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.18, ease: EASE }}>
                   <CircleCheck className="size-[18px] shrink-0 text-emerald" strokeWidth={1.9} />
-                  <p className="num min-w-0 flex-1 truncate text-sm">
+                  <p className="num min-w-0 flex-1 text-sm md:truncate">
                     <span className="font-semibold text-emerald">No equipment conflicts</span>
-                    {resolvedFix && <span className="ml-3 text-muted">{resolvedFix.text}</span>}
+                    {resolvedFix && <span className="text-muted max-md:block md:ml-3">{resolvedFix.text}</span>}
                   </p>
                   {resolvedFix && <Btn size="md" onClick={undo}>Undo</Btn>}
                 </motion.div>
@@ -262,7 +265,109 @@ export function Schedule() {
             </AnimatePresence>
           </div>
 
-          <section className={CARD} aria-label="Weekly crew board">
+          {/* Phone: one day at a time, crews first, then walkthroughs and iron */}
+          <section className={cx(CARD, "md:hidden")} aria-label="Crew board by day" data-testid="mobile-board">
+            <div className="grid grid-cols-5 border-b border-line" role="tablist" aria-label="Day">
+              {DAYS.map((d, i) => {
+                const on = i === mDay;
+                return (
+                  <button key={d.short} type="button" role="tab" aria-selected={on} onClick={() => { setMDay(i); setShop(null); setPicking(null); }} className={cx("relative flex flex-col items-center gap-0.5 py-2.5 transition-colors", on ? "text-emerald" : "text-muted")}>
+                    <span className="text-[11px] font-semibold uppercase tracking-[0.06em]">{i === TODAY.dayIndex ? "Today" : d.short}</span>
+                    <span className={cx("num text-[17px] font-semibold leading-none", on ? "text-emerald" : "text-ink")}>{d.date.split(" ")[1]}</span>
+                    {conflicts.some((c) => c.day === i) && <span className="absolute right-2.5 top-2 size-1.5 rounded-full bg-conflict" role="img" aria-label="Conflict this day" />}
+                    {on && <span className="absolute inset-x-3 bottom-0 h-0.5 rounded-full bg-emerald" />}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="num flex items-center justify-between gap-3 border-b border-line bg-canvas/50 px-4 py-2 text-xs text-muted">
+              <span>{DAY_NAME[mDay]}, {DAYS[mDay].date} · {week.filter((j) => j.day === mDay).length} jobs</span>
+              <span className="font-semibold text-ink">{usd(week.filter((j) => j.day === mDay).reduce((s, j) => s + j.price, 0))}</span>
+            </p>
+
+            {(["A", "B"] as CrewId[]).map((crew) => {
+              const cell = week.filter((j) => j.crew === crew && j.day === mDay);
+              const hours = week.filter((j) => j.crew === crew).reduce((s, j) => s + j.hours, 0);
+              return (
+                <div key={crew} className="border-b border-line px-4 py-3.5">
+                  <div className="flex items-center gap-2.5">
+                    <CrewAvatar crew={crew} className="!size-7 [&>svg]:!size-3.5" />
+                    <p className="min-w-0 flex-1 truncate text-sm font-semibold">Crew {crew}<span className="font-normal text-muted"> · {CREWS[crew].foreman}</span></p>
+                    <span className="num shrink-0 text-xs text-muted">{Number.isInteger(hours) ? hours : hours.toFixed(1)} of 40 hrs</span>
+                  </div>
+                  <div className="mt-2.5 space-y-2">
+                    {cell.map((j) => (
+                      <JobCard key={j.id} plain job={j} bad={conflictJobIds.has(j.id)} hot={j.equipment.find((e) => conflicts.some((c) => c.equip === e && c.day === mDay))} onOpen={openJob} />
+                    ))}
+                    {cell.length === 0 &&
+                      (mDay > TODAY.dayIndex ? (
+                        <OpenSlot crew={crew} day={mDay} ready={ready} picking={picking === `${crew}-${mDay}`} onPick={(open) => setPicking(open ? `${crew}-${mDay}` : null)} onFill={(w) => fill(w, crew, mDay)} />
+                      ) : (
+                        <div className="grid min-h-[64px] place-items-center rounded-lg border border-dashed border-line-strong text-xs text-faint">Open</div>
+                      ))}
+                  </div>
+                </div>
+              );
+            })}
+
+            <div className="border-b border-line px-4 py-3.5">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-sm font-semibold">Estimate visits<span className="font-normal text-muted"> · {COMPANY.owner.split(" ")[0]}</span></p>
+                <button type="button" onClick={() => setRoutes(true)} className="num inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold text-emerald"><Route className="size-3.5" />{windshield(visits)} min drive</button>
+              </div>
+              <div className="mt-2.5 space-y-2">
+                {dayRoute(visits, mDay).map((v) => (
+                  <button key={v.id} type="button" onClick={() => openClient(slug(v.client))} className="flex min-h-11 w-full items-center gap-3 rounded-lg bg-warn-tint/70 px-3 py-2 text-left ring-1 ring-gold/25">
+                    <span className="num w-[62px] shrink-0 text-xs font-semibold text-[#B4530A]">{clockText(v.time)}</span>
+                    <span className="min-w-0 flex-1 leading-tight">
+                      <span className="block truncate text-[13px] font-semibold">{v.client}</span>
+                      <span className="num block truncate text-xs text-muted">{v.what} · {v.address}</span>
+                    </span>
+                  </button>
+                ))}
+                {dayRoute(visits, mDay).length === 0 && <p className="text-xs text-faint">No walkthroughs {mDay === TODAY.dayIndex ? "today" : `on ${DAY_NAME[mDay]}`}.</p>}
+              </div>
+            </div>
+
+            <div className="px-4 py-3.5">
+              <p className="text-sm font-semibold">Equipment<span className="font-normal text-muted"> · tap an open machine to block it</span></p>
+              <ul className="mt-2 divide-y divide-line">
+                {EQUIPMENT.map((e) => {
+                  const using = week.filter((j) => j.day === mDay && j.equipment.includes(e.id));
+                  const block = blocks.find((b) => b.equip === e.id && b.day === mDay);
+                  const clash = new Set(using.map((j) => j.crew)).size > 1 || (!!block && using.length > 0);
+                  const key = `m-${e.id}-${mDay}`;
+                  const chip = "num inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-xs font-semibold";
+                  return (
+                    <li key={e.id} className="relative flex min-h-12 items-center gap-3 py-1.5">
+                      <EquipIcon id={e.id} mini className="h-5 w-7 shrink-0" />
+                      <p className="min-w-0 flex-1 truncate text-[13px] font-semibold">{e.short}</p>
+                      {clash ? (
+                        <button type="button" onClick={() => (block ? setShop(shop === key ? null : key) : bannerRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }))} className={cx(chip, "bg-danger-tint text-over ring-1 ring-coral-line")}>
+                          <TriangleAlert className="size-3.5" />{block ? `Service + ${using.length} ${using.length === 1 ? "job" : "jobs"}` : `${using.length} crews need it`}
+                        </button>
+                      ) : block ? (
+                        <button type="button" onClick={() => setShop(shop === key ? null : key)} aria-label={`${e.short} in shop ${DAYS[mDay].short}: ${block.reason}`} className={cx(chip, "bg-pill/80 text-muted")}><Wrench className="size-3.5" />Service</button>
+                      ) : using.length > 0 ? (
+                        using.map((j) => (
+                          <button key={j.id} type="button" onClick={() => openJob(j.id)} className={cx(chip, CREW_TINT[j.crew], CREW_TEXT[j.crew])}>
+                            <span className={cx("size-1.5 rounded-full", CREW_BG[j.crew])} />Crew {j.crew} · {lastName(j.customer.name)}
+                          </button>
+                        ))
+                      ) : mDay >= TODAY.dayIndex ? (
+                        <button type="button" onClick={() => setShop(shop === key ? null : key)} aria-expanded={shop === key} aria-label={`${e.short} is open ${DAYS[mDay].short}. Block for maintenance.`} className={cx(chip, "font-medium text-faint ring-1 ring-line", shop === key && "bg-warm text-ink")}>Available</button>
+                      ) : (
+                        <span className="text-xs text-faint">Available</span>
+                      )}
+                      {shop === key && <ShopPopover equip={e.id} day={mDay} blocked={block?.reason} alignRight onClose={closeShop} />}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          </section>
+
+          <section className={cx(CARD, "max-md:hidden")} aria-label="Weekly crew board">
             <div className="flex h-[60px] items-center gap-3 px-5">
               <span className="flex gap-1.5">
                 <button disabled aria-label="Previous week" className="grid size-8 place-items-center rounded-lg border border-line-strong bg-white text-muted disabled:opacity-60"><ChevronLeft className="size-4" /></button>
@@ -436,7 +541,7 @@ export function Schedule() {
             ))}
           </section>
 
-          <p className="num flex items-center justify-between gap-4 px-1 text-xs text-muted">
+          <p className="num hidden items-center justify-between gap-4 px-1 text-xs text-muted md:flex">
             <span data-testid="machine-days">
               {EQUIPMENT.reduce((n, e) => n + ironDays(e.id), 0)} of {EQUIPMENT.length * 5} machine-days out{blocks.length > 0 && ` · ${blocks.length} in shop`}
             </span>

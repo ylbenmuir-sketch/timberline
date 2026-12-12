@@ -1,14 +1,15 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { Bell, Building2, Check, ChevronDown, Clock, CreditCard, FileText, MapPin, Plug, RotateCcw, Tags, TreePine, Upload, Users, type LucideIcon } from "lucide-react";
+import { Bell, Building2, Check, ChevronDown, Clock, CreditCard, FileText, MapPin, MessageSquareText, Plug, RotateCcw, SquarePlus, Tags, TreePine, Upload, Users, type LucideIcon } from "lucide-react";
+import { ADDON_BILL_RATE, ADDON_TIMES, DEFAULT_ADDON_SETTINGS, crewMaySend, officeRequestText, suggestedAddonPrice } from "@/lib/addons";
 import { ADDRESS_SOURCE } from "@/lib/address";
 import { COMPANY, CREWS, EQUIPMENT, OVERHEAD_RATE, usd } from "@/lib/data";
 import { FINANCE_MIN } from "@/lib/hub";
 import { NUDGE_CAP, useStore } from "@/lib/store";
 import { Avatar, Btn, Card, CardHead, PageHeader, Pill, Toggle, cx } from "./ui";
 
-type Section = "company" | "team" | "locations" | "subscription" | "hours" | "pricebook" | "documents" | "notifications" | "integrations";
+type Section = "company" | "team" | "locations" | "subscription" | "addons" | "hours" | "pricebook" | "documents" | "notifications" | "integrations";
 
 const NAV: { group: string; items: { key: Section; label: string; icon: LucideIcon }[] }[] = [
   {
@@ -23,6 +24,7 @@ const NAV: { group: string; items: { key: Section; label: string; icon: LucideIc
   {
     group: "Preferences",
     items: [
+      { key: "addons", label: "Crew add-ons", icon: SquarePlus },
       { key: "hours", label: "Work hours", icon: Clock },
       { key: "pricebook", label: "Price book", icon: Tags },
       { key: "documents", label: "Estimates & invoices", icon: FileText },
@@ -57,7 +59,7 @@ function Select({ value, onChange, options, label }: { value: string; onChange: 
 /** A labelled setting with its control on the right. */
 function Row({ title, body, children }: { title: string; body?: ReactNode; children: ReactNode }) {
   return (
-    <div className="flex items-center gap-6 py-4">
+    <div className="flex items-center gap-4 py-4 md:gap-6">
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold leading-tight">{title}</p>
         {body && <p className="mt-1 text-[13px] leading-snug text-muted">{body}</p>}
@@ -68,7 +70,7 @@ function Row({ title, body, children }: { title: string; body?: ReactNode; child
 }
 
 function Rows({ children }: { children: ReactNode }) {
-  return <div className="divide-y divide-line px-5">{children}</div>;
+  return <div className="divide-y divide-line px-4 md:px-5">{children}</div>;
 }
 
 const Value = ({ children }: { children: ReactNode }) => <span className="num text-sm font-semibold">{children}</span>;
@@ -83,8 +85,20 @@ export function Settings() {
         <Btn size="md" onClick={() => toast("Settings saved")}><Check className="size-4" strokeWidth={2} />Save changes</Btn>
       </PageHeader>
 
-      <div className="grid grid-cols-[260px_minmax(0,1fr)] items-start gap-5">
-        <Card label="Settings sections" className="p-3">
+      {/* Phone: the sections become one row of chips */}
+      <nav aria-label="Settings sections" className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 md:hidden" data-testid="settings-chips">
+        {NAV.flatMap((g) => g.items).map(({ key, label, icon: Icon }) => {
+          const on = key === section;
+          return (
+            <button key={key} type="button" aria-current={on ? "page" : undefined} data-settings-chip={key} onClick={() => setSection(key)} className={cx("inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold ring-1 transition-colors", on ? "bg-tint text-emerald ring-emerald/30" : "bg-white text-ink ring-line-strong")}>
+              <Icon className={cx("size-4", on ? "text-emerald" : "text-muted")} strokeWidth={1.75} />{label}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-[260px_minmax(0,1fr)]">
+        <Card label="Settings sections" className="p-3 max-md:hidden">
           <nav aria-label="Settings sections" className="space-y-4">
             {NAV.map((g) => (
               <div key={g.group}>
@@ -112,6 +126,7 @@ export function Settings() {
           {section === "team" && <Team />}
           {section === "locations" && <Locations />}
           {section === "subscription" && <Subscription />}
+          {section === "addons" && <CrewAddons />}
           {section === "hours" && <WorkHours />}
           {section === "pricebook" && <PriceBook />}
           {section === "documents" && <Documents />}
@@ -141,16 +156,16 @@ function CompanyProfile() {
     <>
       <Card label="Company profile">
         <CardHead title="Company profile" className="border-b border-line" />
-        <div className="p-5">
-          <div className="flex items-center gap-4">
+        <div className="p-4 md:p-5">
+          <div className="flex flex-wrap items-center gap-4">
             <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-rail text-mint"><TreePine className="size-8" strokeWidth={1.5} /></span>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-[160px]">
               <p className="text-base font-semibold leading-tight">{name || COMPANY.name}</p>
               <p className="mt-1 text-[13px] text-muted">This logo appears on estimates and invoices.</p>
             </div>
             <Btn size="md" onClick={() => toast("Logo upload is off in the demo", "info")}><Upload className="size-4" strokeWidth={1.9} />Change logo</Btn>
           </div>
-          <div className="mt-5 grid grid-cols-6 gap-4">
+          <div className="mt-5 grid grid-cols-6 gap-4 max-md:[&>label]:col-span-6">
             <Field label="Company name" className="col-span-3"><input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} /></Field>
             <Field label="Business type" className="col-span-3"><Select label="Business type" value={type} onChange={setType} options={["Tree service", "Tree service & land clearing", "Landscaping", "Arborist consulting"]} /></Field>
             <Field label="City" className="col-span-2"><input className={FIELD} value={city} onChange={(e) => setCity(e.target.value)} /></Field>
@@ -162,11 +177,11 @@ function CompanyProfile() {
 
       <Card label="Operating defaults">
         <CardHead title="Operating defaults" className="border-b border-line" />
-        <div className="grid grid-cols-2 gap-4 px-5 pt-5">
+        <div className="grid grid-cols-1 gap-4 px-4 pt-5 md:grid-cols-2 md:px-5">
           <Field label="Time zone"><Select label="Time zone" value={zone} onChange={setZone} options={["Eastern Time (US & Canada)", "Central Time (US & Canada)", "Mountain Time (US & Canada)", "Pacific Time (US & Canada)"]} /></Field>
           <Field label="First day of week"><Select label="First day of week" value={weekStart} onChange={setWeekStart} options={["Monday", "Sunday"]} /></Field>
         </div>
-        <div className="mt-2 divide-y divide-line px-5">
+        <div className="mt-2 divide-y divide-line px-4 md:px-5">
           <Row title="Show job margins to owners only" body="Limit access to estimated costs, labor rates and profitability.">
             <Toggle on={ownersOnly} label="Show job margins to owners only" onChange={(on) => { setOwnersOnly(on); toast(on ? "Margins visible to owners only" : "Margins visible to the whole office", on ? "ok" : "info"); }} />
           </Row>
@@ -180,7 +195,7 @@ function CompanyProfile() {
         <CardHead title="Workspace" className="border-b border-line" />
         <Rows>
           <Row title="Reset demo data" body="Restore every client, estimate, job and crew action to the seeded week. This clears changes saved in this browser.">
-            <Btn size="md" className="!text-over" data-testid="reset-demo" onClick={() => { resetDemo(); toast("Demo data reset"); }}><RotateCcw className="size-4" strokeWidth={1.9} />Reset demo data</Btn>
+            <Btn size="md" className="!text-over" data-testid="reset-demo" onClick={() => { resetDemo(); toast("Demo data reset"); }}><RotateCcw className="size-4" strokeWidth={1.9} /><span className="max-md:hidden">Reset demo data</span><span className="md:hidden">Reset</span></Btn>
           </Row>
         </Rows>
       </Card>
@@ -196,7 +211,7 @@ function Team() {
   return (
     <Card label="Team & roles">
       <CardHead title="Team & roles" meta={<span className="num text-[13px] text-muted">{people.length} people</span>} className="border-b border-line" />
-      <ul className="divide-y divide-line px-5">
+      <ul className="divide-y divide-line px-4 md:px-5">
         {people.map((p) => (
           <li key={p.name} className="flex items-center gap-3.5 py-3">
             <Avatar name={p.name} />
@@ -231,7 +246,7 @@ function Subscription() {
     <Card label="Subscription">
       <CardHead title="Subscription" className="border-b border-line" right={<Pill tone="good">Active</Pill>} />
       <Rows>
-        <Row title="Timberline Crew plan" body={`${crews} crews, unlimited office seats, client hub and crew view`}><Value>$249 / mo</Value></Row>
+        <Row title="ArborFleet Crew plan" body={`${crews} crews, unlimited office seats, client hub and crew view`}><Value>$249 / mo</Value></Row>
         <Row title="Next invoice" body="Visa ending 4417"><Value>Jan 1, 2027</Value></Row>
         <Row title="Crews on this plan" body="Add a crew any time; billing prorates."><Value>{crews} of 3</Value></Row>
       </Rows>
@@ -240,6 +255,81 @@ function Subscription() {
 }
 
 // ── Preferences ──────────────────────────────────────────────
+
+/** Who may price extra work found on site, and when the office has to sign off first. Shared live with /crew and Home. */
+function CrewAddons() {
+  const { addonSettings: s, setAddonSettings, toast } = useStore();
+  const [draft, setDraft] = useState(String(s.approvalAbove));
+  const commit = () => {
+    const n = Math.max(0, Math.min(99999, Number(draft.replace(/[^\d]/g, "")) || 0));
+    setDraft(String(n));
+    if (n !== s.approvalAbove) {
+      setAddonSettings({ approvalAbove: n });
+      toast(`Office approval required above ${usd(n)}`);
+    }
+  };
+  const sample = { id: "CO-0", jobId: "WO-0", crew: "A" as const, client: "", desc: "Remove small dogwood by back fence", hours: 1.5, photo: "", suggested: suggestedAddonPrice(1.5), price: suggestedAddonPrice(1.5), status: "office" as const, crewQuoted: true, textedOwner: true, at: "" };
+
+  return (
+    <>
+      <Card label="Crew add-ons">
+        <div data-testid="addon-settings">
+          <CardHead title="Crew add-ons" meta={<span className="text-[13px] text-muted max-md:hidden">The + Add to Job button in the crew app</span>} className="border-b border-line" />
+          <Rows>
+            <Row title="Allow Crew Lead to Quote Add-Ons" body="The foreman sets or confirms the price on site and sends it to the customer. Off: every add-on comes to the office first.">
+              <Toggle on={s.crewCanQuote} label="Allow Crew Lead to Quote Add-Ons" testid="setting-crew-quote" onChange={(on) => { setAddonSettings({ crewCanQuote: on }); toast(on ? "Crew leads can quote add-ons" : "Add-ons go to the office for pricing", on ? "ok" : "info"); }} />
+            </Row>
+            <Row title="Require Office Approval Above ($)" body={s.crewCanQuote ? "Add-ons priced over this amount wait for an office OK before the customer sees them." : "Not used while crew quoting is off: every add-on waits for the office."}>
+              <label className={cx("flex h-10 w-[116px] items-center gap-1 rounded-lg border border-line-strong bg-white px-3 transition focus-within:border-emerald focus-within:ring-2 focus-within:ring-emerald/20", !s.crewCanQuote && "opacity-50")}>
+                <span className="num text-sm font-semibold text-muted">$</span>
+                <input
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, "").slice(0, 5))}
+                  onBlur={commit}
+                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  inputMode="numeric"
+                  aria-label="Require office approval above, in dollars"
+                  data-testid="setting-approval-above"
+                  className="num h-full w-full min-w-0 bg-transparent text-sm font-semibold text-ink outline-none"
+                />
+              </label>
+            </Row>
+            <Row title="Text Owner Instantly for Add-On Approvals" body={`${COMPANY.owner} gets the request by text the moment a crew sends one that needs the office.`}>
+              <Toggle on={s.textOwner} label="Text Owner Instantly for Add-On Approvals" testid="setting-text-owner" onChange={(on) => { setAddonSettings({ textOwner: on }); toast(on ? "Owner is texted for add-on approvals" : "Add-on approvals stay in the app", on ? "ok" : "info"); }} />
+            </Row>
+          </Rows>
+        </div>
+      </Card>
+
+      <Card label="How add-ons are priced">
+        <CardHead title="How add-ons are priced" meta={<span className="num text-[13px] text-muted">{usd(ADDON_BILL_RATE)}/hr billable</span>} className="border-b border-line" />
+        <div className="px-4 py-4 md:px-5">
+          <p className="text-[13px] leading-relaxed text-muted">The crew picks the extra time and the suggested price fills itself in: extra time × the billable crew rate, to the nearest $25.</p>
+          <ul className="mt-3.5 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-5" data-testid="addon-price-table">
+            {ADDON_TIMES.map((t) => {
+              const price = suggestedAddonPrice(t.hours);
+              const direct = crewMaySend(s, price);
+              return (
+                <li key={t.label} className="rounded-lg border border-line px-3 py-2.5">
+                  <p className="num text-xs font-medium text-muted">{t.label}</p>
+                  <p className="num mt-0.5 text-base font-semibold leading-tight">{usd(price)}</p>
+                  <p className={cx("mt-1 text-[11px] font-semibold leading-tight", direct ? "text-emerald" : "text-amber-ink")}>{direct ? "Crew sends" : "Office OK first"}</p>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="num mt-4 flex items-start gap-2.5 rounded-lg bg-canvas px-3.5 py-3 text-[13px] leading-relaxed text-ink">
+            <MessageSquareText className="mt-0.5 size-4 shrink-0 text-muted" strokeWidth={1.75} />
+            <span><span className="mb-0.5 block text-[11px] font-medium uppercase tracking-[0.07em] text-faint">{s.textOwner ? "What the owner is texted" : "What the office sees"}</span>{officeRequestText(sample)}</span>
+          </p>
+          {(s.crewCanQuote !== DEFAULT_ADDON_SETTINGS.crewCanQuote || s.approvalAbove !== DEFAULT_ADDON_SETTINGS.approvalAbove || s.textOwner !== DEFAULT_ADDON_SETTINGS.textOwner) && (
+            <Btn size="sm" variant="ghost" className="-ml-2 mt-3" onClick={() => { setAddonSettings(DEFAULT_ADDON_SETTINGS); setDraft(String(DEFAULT_ADDON_SETTINGS.approvalAbove)); toast("Add-on settings back to defaults", "info"); }}>Restore defaults</Btn>
+          )}
+        </div>
+      </Card>
+    </>
+  );
+}
 
 function WorkHours() {
   return (

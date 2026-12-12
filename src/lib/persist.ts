@@ -3,6 +3,7 @@
 // or a field update from /crew shows up in the office tab without a reload.
 
 import { ESTIMATE_VISITS, INITIAL_BLOCKS, INITIAL_JOBS, LEADS, PAST_INVOICES, STORM_CALLS, type CrewId, type EstimateVisit, type IronBlock, type Job, type Lead, type StormCall } from "./data";
+import { DEFAULT_ADDON_SETTINGS, type AddonSettings, type ChangeOrder } from "./addons";
 import type { CrewAction, CrewField } from "./crew";
 import { MISSED_CALL_TEMPLATE, type Feedback, type HubState } from "./hub";
 import { seedQuotes, type QuoteState } from "./quote";
@@ -70,10 +71,14 @@ export interface Persist {
   crewQueue: CrewAction[];
   /** One-way push to the books: paid invoices already sent, and when. */
   qbo: { lastSync: string; syncedIds: string[] };
-  counter: { wo: number; quote: number; note: number; storm: number; lead: number };
+  /** Who may price an on-site add-on, and when the office has to sign off. Set in Settings. */
+  addonSettings: AddonSettings;
+  /** Add-ons crews have raised on jobs in progress, newest first. */
+  changeOrders: ChangeOrder[];
+  counter: { wo: number; quote: number; note: number; storm: number; lead: number; co: number };
 }
 
-const KEY = "timberline:demo:v2";
+const KEY = "arborfleet:demo:v3";
 
 export const seedState = (): Persist => ({
   notes: {},
@@ -103,7 +108,9 @@ export const seedState = (): Persist => ({
   crewOnline: true,
   crewQueue: [],
   qbo: { lastSync: "today 6:00 AM", syncedIds: PAST_INVOICES.filter((p) => p.paid).map((p) => p.id) },
-  counter: { wo: 2290, quote: 0, note: 0, storm: STORM_CALLS.length, lead: LEADS.length },
+  addonSettings: DEFAULT_ADDON_SETTINGS,
+  changeOrders: [],
+  counter: { wo: 2290, quote: 0, note: 0, storm: STORM_CALLS.length, lead: LEADS.length, co: 0 },
 });
 
 /** What the server renders and the browser hydrates against: always the clean seed. */
@@ -118,7 +125,7 @@ function read(): Persist {
     const raw = window.localStorage.getItem(KEY);
     if (!raw) return seed;
     const saved = JSON.parse(raw) as Partial<Persist>;
-    return { ...seed, ...saved, counter: { ...seed.counter, ...saved.counter }, qbo: { ...seed.qbo, ...saved.qbo } };
+    return { ...seed, ...saved, counter: { ...seed.counter, ...saved.counter }, qbo: { ...seed.qbo, ...saved.qbo }, addonSettings: { ...seed.addonSettings, ...saved.addonSettings } };
   } catch {
     return seed;
   }

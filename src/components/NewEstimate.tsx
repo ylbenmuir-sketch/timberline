@@ -472,16 +472,16 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
   const jobCosts = m.crewCost + m.equipmentCost + m.dumpFee + m.subCost;
 
   return (
-    <div className="fixed inset-0 z-50 flex p-4" role="dialog" aria-modal="true" aria-label="New estimate · visual estimate builder">
+    <div className="fixed inset-0 z-50 flex md:p-4" role="dialog" aria-modal="true" aria-label="New estimate · visual estimate builder">
       <Scrim onClose={onClose} label="Close" />
       <motion.div
-        className="relative flex h-full w-full flex-col overflow-hidden rounded-xl bg-canvas shadow-pop ring-1 ring-rail/10"
+        className="relative flex h-full w-full flex-col overflow-hidden bg-canvas shadow-pop ring-1 ring-rail/10 md:rounded-xl"
         initial={{ opacity: 0, y: 14 }}
         animate={{ opacity: 1, y: 0 }}
         exit={{ opacity: 0, y: 8, transition: { duration: 0.14 } }}
         transition={SPRING_SOFT}
       >
-        <header className="flex h-16 shrink-0 items-center justify-between gap-6 border-b border-line bg-white px-5">
+        <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-line bg-white px-3.5 md:gap-6 md:px-5">
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
               <h2 className="truncate text-[17px] font-semibold tracking-tight text-ink">{name || "New estimate"}</h2>
@@ -490,24 +490,24 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
             <p className="num mt-0.5 truncate text-[13px] text-muted">{address || "Add the property address"} · Estimate #{estNo}</p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <p className="mr-1 text-xs font-medium text-over" role="alert">{tried ? missing : ""}</p>
-            <span className="mr-2 inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-muted"><CloudCheck className="size-4 text-emerald" />Draft saved</span>
-            <Btn type="button" size="md" aria-expanded={preview} onClick={() => setPreview((v) => !v)}><Eye className="size-4" />Preview</Btn>
-            <Btn type="button" variant="primary" size="md" onClick={save}><Send className="size-4" />Send estimate</Btn>
+            <p className="mr-1 text-xs font-medium text-over max-md:absolute max-md:inset-x-0 max-md:top-16 max-md:z-20 max-md:bg-danger-tint max-md:px-4 max-md:py-1.5 max-md:empty:hidden" role="alert">{tried ? missing : ""}</p>
+            <span className="mr-2 hidden items-center gap-1.5 whitespace-nowrap text-[13px] text-muted md:inline-flex"><CloudCheck className="size-4 text-emerald" />Draft saved</span>
+            <Btn type="button" size="md" aria-label="Preview" aria-expanded={preview} className="max-md:!px-2.5" onClick={() => setPreview((v) => !v)}><Eye className="size-4" /><span className="max-md:hidden">Preview</span></Btn>
+            <Btn type="button" variant="primary" size="md" onClick={save}><Send className="size-4" />Send<span className="max-md:hidden"> estimate</span></Btn>
             <button type="button" onClick={onClose} aria-label="Close" className="-mr-1 ml-1 grid size-9 place-items-center rounded-lg text-muted transition hover:bg-pill hover:text-ink"><X className="size-[18px]" /></button>
           </div>
         </header>
 
-        <div className="flex min-h-0 flex-1 gap-4 p-4">
+        <div className="flex min-h-0 flex-1 gap-3 p-3 max-md:flex-col max-md:overflow-y-auto md:gap-4 md:p-4">
           {/* Left: the site, photographed and marked up */}
-          <div className="thin-scroll flex min-h-0 w-[58%] shrink-0 flex-col gap-4 overflow-y-auto pr-0.5">
+          <div className="thin-scroll flex shrink-0 flex-col gap-3 md:min-h-0 md:w-[58%] md:gap-4 md:overflow-y-auto md:pr-0.5">
             <section className={cx(CARD, "shrink-0")} aria-label="Site photos">
-              <div className="flex h-[52px] items-center justify-between gap-3 px-4">
+              <div className="flex min-h-[52px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 max-md:py-2.5">
                 <div className="flex min-w-0 items-baseline gap-2.5">
                   <h3 className="whitespace-nowrap text-[15px] font-semibold tracking-tight">Site photos</h3>
                   <span className="num whitespace-nowrap text-xs text-muted">1 of 1</span>
                 </div>
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex max-w-full flex-wrap items-center gap-2 md:shrink-0">
                   <Tabs<"photo" | "yard"> label="Site view" value={tab} onChange={setTab} items={[{ key: "photo", label: "Photo" }, { key: "yard", label: `Yard map (${pins.length} ${pins.length === 1 ? "pin" : "pins"})` }]} />
                   <button type="button" aria-expanded={voiceOpen} onClick={() => setVoiceOpen((v) => !v)} className={cx("inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 text-[13px] font-medium ring-1 transition-colors", CHOICE(voiceOpen))}>
                     <Mic className="size-3.5" />Voice-to-Quote
@@ -538,7 +538,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
               </AnimatePresence>
               <div className={cx("px-4 pb-4", voiceOpen && "pt-4")}>
                 {tab === "yard" ? (
-                <div className="grid grid-cols-[minmax(0,1fr)_268px] items-start gap-4">
+                <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-[minmax(0,1fr)_268px]">
                   <div>
                     <div className="overflow-hidden rounded-lg border border-line">
                       <YardPlan property={property} pins={planPins} selected={selPin} onSelect={(k) => setSelPin(k as number)} onDrop={dropPin} label={`Site plan, ${address || "new property"}. Click to drop a tree pin.`} />
@@ -722,7 +722,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
           </div>
 
           {/* Right: what it costs and what it earns */}
-          <section className={cx(CARD, "thin-scroll min-h-0 min-w-0 flex-1 overflow-y-auto")} aria-label="Scope and pricing">
+          <section className={cx(CARD, "thin-scroll min-w-0 max-md:shrink-0 md:min-h-0 md:flex-1 md:overflow-y-auto")} aria-label="Scope and pricing">
             <div className="relative flex h-[52px] items-center justify-between gap-3 px-4">
               <h3 className="text-[15px] font-semibold tracking-tight">Scope &amp; pricing</h3>
               <Btn type="button" aria-expanded={book} onClick={() => setBook((v) => !v)}><BookOpen className="size-3.5" />Price book</Btn>
@@ -914,7 +914,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
           {preview && (
             <>
               <motion.button key="veil" type="button" aria-label="Close preview" onClick={() => setPreview(false)} className="absolute inset-0 z-30 cursor-default bg-rail/30" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />
-              <motion.aside key="sheet" aria-label="Homeowner proposal preview" className="absolute inset-y-0 right-0 z-40 flex w-[420px] flex-col items-center border-l border-line bg-canvas px-6 pb-5 shadow-pop" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0, transition: { duration: 0.14 } }} transition={SPRING_SOFT}>
+              <motion.aside key="sheet" aria-label="Homeowner proposal preview" className="absolute inset-y-0 right-0 z-40 flex w-full flex-col items-center border-l border-line bg-canvas px-6 pb-5 shadow-pop md:w-[420px]" initial={{ x: 40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ x: 40, opacity: 0, transition: { duration: 0.14 } }} transition={SPRING_SOFT}>
                 <div className="flex h-16 w-full shrink-0 items-center justify-between">
                   <div>
                     <p className="text-[15px] font-semibold tracking-tight">Homeowner proposal preview</p>

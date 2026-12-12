@@ -10,7 +10,7 @@ const interTight = Inter_Tight({
 });
 
 export const metadata: Metadata = {
-  title: "Timberline · Ridgeway Tree & Land",
+  title: "ArborFleet · Ridgeway Tree & Land",
   description: "Operations command center for tree service companies: quotes, crews, iron, invoicing and real job profit.",
 };
 

@@ -126,21 +126,22 @@ export function Estimates() {
         ]}
         right={
           tab === "pipeline" && (
-            <>
+            <span className="hidden items-center gap-2.5 md:flex">
               <Tabs<Layout> label="Layout" value={layout} onChange={setLayout} items={[{ key: "board", label: "Board" }, { key: "list", label: "List" }]} />
               <Btn size="sm" onClick={() => toast("Showing every open estimate", "info")}><ListFilter className="size-4" />Filter</Btn>
-            </>
+            </span>
           )
         }
       />
 
-      {tab === "pipeline" && layout === "board" && (
-        <div className="grid grid-cols-3 items-start gap-x-5 gap-y-4" data-testid="estimate-board">
+      {/* A phone always gets the board: its columns stack into one scroll of cards. */}
+      {tab === "pipeline" && (
+        <div className={cx("grid grid-cols-1 items-start gap-x-5 gap-y-5 md:grid-cols-3 md:gap-y-4", layout === "list" && "md:hidden")} data-testid="estimate-board">
           <Column dot="bg-orange" title="Site visits" items={site}>
             {site.map((w, i) => (
               <div key={w.id} role="button" tabIndex={0} onClick={() => openJob(w.id)} onKeyDown={onKey(w.id)} className={CARD_BTN} data-card={w.id}>
                 <div className="flex gap-4">
-                  <Photo client={w.client} kind={w.lead?.pin.kind ?? w.quote?.pins[0]?.kind} src={w.lead?.photoUrl} className="size-[88px]" />
+                  <Photo client={w.client} kind={w.lead?.pin.kind ?? w.quote?.pins[0]?.kind} src={w.lead?.photoUrl} className="size-[72px] md:size-[88px]" />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
                       <p className="truncate text-[15px] font-semibold leading-tight">{w.client}</p>
@@ -202,10 +203,10 @@ export function Estimates() {
             {followUp.length === 0 && <Empty>No follow-ups due.</Empty>}
           </Column>
 
-          <Callout label="Ready to schedule" className="col-span-2 col-start-2">
-            <div className="px-6 py-5">
+          <Callout label="Ready to schedule" className="md:col-span-2 md:col-start-2">
+            <div className="px-5 py-5 md:px-6">
               <p className="flex items-center gap-2.5 text-[17px] font-semibold tracking-tight"><CalendarCheck className="size-5 text-mint" strokeWidth={1.75} />Ready to schedule</p>
-              <p className="num mt-3 max-w-[60%] text-sm text-mist">{scheduleCopy}</p>
+              <p className="num mt-3 text-sm text-mist md:max-w-[60%]">{scheduleCopy}</p>
               <Btn variant="lime" size="md" className="mt-4" onClick={() => go("schedule", gap ? { fillSlot: { crew: gap.crew, day: gap.day } } : undefined)}>
                 <span aria-hidden>→</span>Review availability
               </Btn>
@@ -215,7 +216,7 @@ export function Estimates() {
       )}
 
       {tab === "pipeline" && layout === "list" && (
-        <Card className="overflow-hidden" label="Open estimates">
+        <Card className="overflow-hidden max-md:hidden" label="Open estimates">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-line bg-canvas/60">
@@ -265,14 +266,15 @@ export function Estimates() {
           ) : (
             <ul className="divide-y divide-line">
               {approved.map((w) => (
-                <li key={w.id} className="flex items-center gap-4 px-5 py-3.5">
+                <li key={w.id} className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-4 py-3.5 md:flex-nowrap md:px-5">
                   <Avatar name={w.client} />
                   <button onClick={() => openJob(w.id)} className="min-w-0 flex-1 text-left">
                     <p className="truncate text-sm font-semibold leading-tight">{w.client}</p>
                     <p className="num mt-1 truncate text-xs leading-tight text-muted">{w.id} · {w.scope}{w.estHrs !== null ? ` · ${hrs(w.estHrs)}` : ""}</p>
                   </button>
-                  <Pill tone="good">{w.when}</Pill>
-                  <p className="num w-20 text-right text-[15px] font-semibold">{usd(w.value)}</p>
+                  <p className="num text-right text-[15px] font-semibold md:hidden">{usd(w.value)}</p>
+                  <span className="max-md:ml-[52px] max-md:flex-1"><Pill tone="good">{w.when}</Pill></span>
+                  <p className="num hidden w-20 text-right text-[15px] font-semibold md:block">{usd(w.value)}</p>
                   <Btn
                     size="sm"
                     variant="dark"
@@ -300,7 +302,7 @@ export function Estimates() {
       )}
 
       {tab === "templates" && (
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4">
           {QUICK_ADD.map((t) => (
             <div key={t.desc} className={cx(CARD, "flex flex-col p-5")}>
               <p className="text-[15px] font-semibold tracking-tight">{t.desc}</p>

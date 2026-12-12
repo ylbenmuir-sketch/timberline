@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, CalendarDays, ChevronDown, ChevronRight, Download, ListFilter, Sparkles } from "lucide-react";
 import { ADDONS, COST_SPLIT, CREWS, EQUIPMENT, EQUIP_ROI, FUEL_COST, OVERHEAD_RATE, SCORE_ROWS, SCORE_WEEK, TODAY, WEEKLY_TREND, hrs, pct, usd, type CrewId, type ScoreRow } from "@/lib/data";
 import { WEEK, byJobType, crewRows, marginOf, openYardRows, perHr, scoreRowWorkId, sum, tightGateRows } from "@/lib/insights";
+import { addonTime } from "@/lib/addons";
 import { useStore, useWork, type ReportKey } from "@/lib/store";
 import { bookkeeperCsv } from "@/lib/work";
 import { Grow, Tip, TipRow } from "./charts";
@@ -78,7 +79,7 @@ function ReportCard({ title, meta, children }: { title: string; meta?: string; c
   return (
     <Card label={title}>
       <CardHead title={title} meta={meta} className="border-b border-line" />
-      <div className="px-5 pb-6 pt-6">{children}</div>
+      <div className="px-4 pb-5 pt-5 md:px-5 md:pb-6 md:pt-6">{children}</div>
     </Card>
   );
 }
@@ -102,7 +103,7 @@ function WeeklySummary({ onReport }: { onReport: (r: ReportKey) => void }) {
         ]}
       />
 
-      <div className="grid grid-cols-[minmax(0,65fr)_minmax(0,35fr)] items-stretch gap-4">
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
         <Card label="Where the money went">
           <CardHead title="Where the money went" right={<span className="num text-[13px] text-muted">{WEEK.jobs} jobs · 2 crews</span>} />
           <Waterfall />
@@ -158,8 +159,22 @@ function Waterfall() {
   ];
   const ticks = [0, 5000, 10000, 15000, 20000];
   return (
-    <div className="px-5 pb-5 pt-5" role="img" aria-label={`Waterfall: ${usd(revenue)} revenue, ${usd(gross)} gross profit, ${usd(net)} net profit`}>
-      <div className="flex">
+    <div className="px-4 pb-5 pt-2 md:px-5 md:pt-5" role="img" aria-label={`Waterfall: ${usd(revenue)} revenue, ${usd(gross)} gross profit, ${usd(net)} net profit`}>
+      {/* Phone: the same walk-down, turned on its side so every label has room */}
+      <ol className="space-y-2.5 md:hidden" data-testid="waterfall-mobile">
+        {steps.map((s) => (
+          <li key={s.label}>
+            <p className="num flex items-baseline justify-between gap-3 text-[13px]">
+              <span className={cx(s.kind === "cost" ? "text-muted" : "font-semibold text-ink")}>{s.label}</span>
+              <span className={cx("font-semibold", s.kind === "net" ? "text-emerald" : s.kind === "cost" ? "text-muted" : "text-ink")}>{money(s.amount)}</span>
+            </p>
+            <span className="relative mt-1.5 block h-2 rounded-full bg-pill/60">
+              <span className="absolute inset-y-0 rounded-full" style={{ background: s.fill, left: `${(s.start / revenue) * 100}%`, width: `${(Math.abs(s.amount) / revenue) * 100}%` }} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <div className="hidden md:flex">
         <div className="relative w-11 shrink-0" style={{ height: PLOT_H }} aria-hidden>
           {ticks.map((t) => (
             <span key={t} className="num absolute left-0 translate-y-1/2 text-xs leading-none text-muted" style={{ bottom: `${(t / AXIS_MAX) * 100}%` }}>{t ? `$${t / 1000}k` : "$0"}</span>
@@ -196,7 +211,7 @@ function Waterfall() {
           </div>
         </div>
       </div>
-      <div className="mt-3 flex pl-11">
+      <div className="mt-3 hidden pl-11 md:flex">
         {steps.map((s) => (
           <p key={s.label} className={cx("min-w-0 flex-1 whitespace-nowrap text-center text-xs", s.kind === "net" || hot === s.label ? "font-semibold text-ink" : "text-muted")}>{s.label}</p>
         ))}
@@ -215,22 +230,22 @@ function Insights({ onReview }: { onReview: () => void }) {
   const top = worst.reduce((s, w) => s + w.d, 0);
   const [a, b] = worst;
   return (
-    <Callout label="Timberline insights">
-      <div className="flex items-center gap-8 px-6 pb-5 pt-5">
+    <Callout label="ArborFleet insights">
+      <div className="flex flex-col gap-4 px-5 pb-5 pt-5 md:flex-row md:items-center md:gap-8 md:px-6">
         <div className="min-w-0 flex-1">
-          <p className="flex items-center gap-2 text-sm font-medium text-mist"><Sparkles className="size-[18px] text-mint" strokeWidth={1.75} />Timberline insights</p>
-          <h2 className="num mt-3 text-[22px] font-semibold leading-7 tracking-[-0.01em]">{WORDS[worst.length]} jobs accounted for {hNum(top)} of your {hNum(over)} extra hours.</h2>
+          <p className="flex items-center gap-2 text-sm font-medium text-mist"><Sparkles className="size-[18px] text-mint" strokeWidth={1.75} />ArborFleet insights</p>
+          <h2 className="num mt-3 text-xl font-semibold leading-7 tracking-[-0.01em] md:text-[22px]">{WORDS[worst.length]} jobs accounted for {hNum(top)} of your {hNum(over)} extra hours.</h2>
           <p className="num mt-2 text-sm text-mist">
             {a.d === b.d ? `${a.r.customer} and ${b.r.customer} each ran ${hoursWord(a.d)} over.` : `${a.r.customer} ran ${hoursWord(a.d)} over and ${b.r.customer} ran ${hoursWord(b.d)} over.`} Review labor and hauling before the next removal estimate.
           </p>
         </div>
-        <Btn variant="lime" size="md" className="!h-10 !px-4" onClick={onReview}><ArrowRight className="size-4" />Review job costs</Btn>
+        <Btn variant="lime" size="md" className="!h-10 !px-4 max-md:self-start" onClick={onReview}><ArrowRight className="size-4" />Review job costs</Btn>
       </div>
-      <div className="border-t border-white/10 px-6">
+      <div className="border-t border-white/10 px-5 md:px-6">
         <button type="button" aria-expanded={open} onClick={() => setOpen((v) => !v)} className="flex h-11 w-full items-center gap-2 text-left text-[13px] font-semibold text-white">
           <ChevronDown className={cx("size-4 text-sage transition-transform duration-200", !open && "-rotate-90")} />
           Where to improve this week
-          <span className="num font-normal text-sage">· from the {SCORE_WEEK} jobs</span>
+          <span className="num font-normal text-sage max-md:hidden">· from the {SCORE_WEEK} jobs</span>
         </button>
         <AnimatePresence initial={false}>
           {open && (
@@ -264,7 +279,7 @@ function WhereToImprove() {
     { head: "The pricing move for next week", body: <><span className={strong}>Add 25% to every tight-gate removal and price hauling as its own {usd(haulPrice)} line.</span> On last week&apos;s jobs that is about +{usd(buffer + haulPrice * haul.length)} of net.</> },
   ];
   return (
-    <ol className="grid grid-cols-3 gap-8 pb-5 pt-1" data-testid="where-to-improve">
+    <ol className="grid grid-cols-1 gap-5 pb-5 pt-1 md:grid-cols-3 md:gap-8" data-testid="where-to-improve">
       {items.map((it, i) => (
         <li key={it.head}>
           <p className="flex items-center gap-2 text-xs font-medium text-sage">
@@ -292,13 +307,15 @@ function JobCosting({ focusRow }: { focusRow: string | null }) {
   const rows = SCORE_ROWS.filter((r) => (filter === "high" ? isHigh(r) : filter === "over" ? isOver(r) : true));
 
   return (
+    <>
+    <ChangeOrdersThisWeek />
     <Card className="overflow-hidden" label="Job profitability">
       <CardHead
         title="Job profitability"
         meta={<span className="text-[13px] text-muted">After {OVERHEAD_RATE * 100}% overhead</span>}
         className="!min-h-[64px]"
         right={
-          <div className="flex items-center gap-3">
+          <div className="flex max-w-full items-center gap-3">
             <Tabs<Filter>
               label="Filter jobs"
               value={filter}
@@ -309,11 +326,39 @@ function JobCosting({ focusRow }: { focusRow: string | null }) {
                 { key: "over", label: "Over hours", count: SCORE_ROWS.filter(isOver).length },
               ]}
             />
-            <Btn size="md" onClick={() => toast("Use All, High margin or Over hours to filter this week", "info")}><ListFilter className="size-4" strokeWidth={1.9} />Filter</Btn>
+            <Btn size="md" className="max-md:hidden" onClick={() => toast("Use All, High margin or Over hours to filter this week", "info")}><ListFilter className="size-4" strokeWidth={1.9} />Filter</Btn>
           </div>
         }
       />
-      <table className="w-full text-[13px]">
+      <ul className="divide-y divide-line border-t border-line md:hidden" data-testid="costing-cards">
+        {rows.map((r) => {
+          const diff = r.actualHrs - r.quotedHrs;
+          const m = r.net / r.revenue;
+          return (
+            <li key={r.id}>
+              <button type="button" onClick={() => openJob(scoreRowWorkId(r.id))} className={cx("block w-full px-4 py-3.5 text-left transition-colors active:bg-canvas", r.id === focusRow && "animate-flash shadow-[inset_3px_0_0_0_var(--color-emerald)]")}>
+                <span className="flex items-baseline justify-between gap-3">
+                  <span className="truncate text-sm font-semibold">{r.customer}</span>
+                  <span className="num shrink-0 text-[15px] font-semibold">{usd(r.net)}<span className="ml-1 text-xs font-medium text-muted">net</span></span>
+                </span>
+                <span className="mt-0.5 block truncate text-xs text-muted">{r.job}</span>
+                <span className="num mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs">
+                  <CrewChip crew={r.crew} className="!text-xs !font-normal" />
+                  <span className="text-muted">{hNum(r.quotedHrs)} / {hNum(r.actualHrs)} h</span>
+                  {diff > 0 && <span className={cx("inline-flex h-5 items-center rounded-full px-1.5 font-semibold", isOver(r) ? "bg-danger-tint text-over" : "bg-warn-tint text-[#B4530A]")}>+{hNum(diff)} h</span>}
+                  <span className="text-muted">{usd(r.revenue)} rev.</span>
+                  <span className={cx("ml-auto font-semibold", marginText(m))}>{pct(m)}</span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+        <li className="num flex items-baseline justify-between gap-3 bg-canvas/50 px-4 py-3 text-[13px] font-semibold">
+          <span>{filter === "all" ? "Week total" : `${rows.length} jobs`} · {hNum(sum(rows, "quotedHrs"))} / {hNum(sum(rows, "actualHrs"))} h</span>
+          <span><span className="text-emerald">{usd(sum(rows, "net"))}</span> · {pct(marginOf(rows))}</span>
+        </li>
+      </ul>
+      <table className="hidden w-full text-[13px] md:table">
         <thead>
           <tr className="border-y border-line bg-canvas/70">
             <Th className="!px-3 first:!pl-5">Job</Th>
@@ -382,6 +427,44 @@ function JobCosting({ focusRow }: { focusRow: string | null }) {
         </tfoot>
       </table>
     </Card>
+    </>
+  );
+}
+
+/**
+ * Add-ons approved on jobs still in the field. Each one raised the job's quoted hours along with its
+ * price, so when the week closes the crew is measured against what the customer actually agreed to.
+ */
+function ChangeOrdersThisWeek() {
+  const { changeOrders, jobs, openJob } = useStore();
+  const approved = changeOrders.filter((c) => c.status === "approved");
+  if (!approved.length) return null;
+  return (
+    <Card className="overflow-hidden" label="Approved add-ons this week">
+      <div data-testid="scorecard-addons">
+        <CardHead title="Approved add-ons this week" meta={<span className="text-[13px] text-muted">Quoted hours and revenue already adjusted</span>} className="border-b border-line" />
+        <ul className="divide-y divide-line">
+          {approved.map((co) => {
+            const job = jobs.find((j) => j.id === co.jobId);
+            if (!job) return null;
+            const before = job.hours - (job.addons ?? []).reduce((s, a) => s + a.hours, 0);
+            return (
+              <li key={co.id}>
+                <button type="button" onClick={() => openJob(job.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-3 text-left transition-colors hover:bg-canvas/70 md:px-5">
+                  <span className="min-w-0 flex-1 basis-[220px] leading-tight">
+                    <span className="block truncate text-sm font-semibold">{job.customer.name} · {co.desc}</span>
+                    <span className="num mt-1 block truncate text-xs text-muted">{job.id} · Crew {job.crew} · change order {co.id}</span>
+                  </span>
+                  <span className="num whitespace-nowrap text-[13px]">Quoted <span className="text-muted">{hNum(before)} h →</span> <span className="font-semibold" data-testid="scorecard-quoted">{hNum(job.hours)} h</span></span>
+                  <span className="num inline-flex h-[22px] items-center whitespace-nowrap rounded-full bg-tint px-2 text-xs font-semibold text-emerald">+{usd(co.price)} · {addonTime(co.hours)}</span>
+                  <span className="num whitespace-nowrap text-xs text-muted">Not counted as overrun</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Card>
   );
 }
 
@@ -400,7 +483,7 @@ function PricingRules() {
   ];
   return (
     <>
-      <div className="grid grid-cols-3 gap-4" role="group" aria-label="Pricing rules">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:gap-4" role="group" aria-label="Pricing rules">
         {insights.map((ins, i) => {
           const on = rules.includes(ins.id);
           return (
@@ -426,7 +509,7 @@ function PricingRules() {
 
 // ── Report building blocks ───────────────────────────────────
 
-const SPLIT = "grid grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] gap-8";
+const SPLIT = "grid grid-cols-1 gap-6 md:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] md:gap-8";
 
 function Takeaway({ children }: { children: ReactNode }) {
   return (
@@ -467,13 +550,13 @@ function HBars({ rows, marker }: { rows: BarRow[]; marker?: { frac: number; labe
         <div
           key={r.key}
           onPointerEnter={() => setHot(r.key)}
-          className={cx("grid grid-cols-[176px_minmax(0,1fr)_88px] items-center gap-3 rounded-lg px-2 py-1.5 transition duration-150", hot === r.key && "bg-canvas/80", hot && hot !== r.key && "opacity-50")}
+          className={cx("grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 rounded-lg px-1 py-2 transition duration-150 md:grid-cols-[176px_minmax(0,1fr)_88px] md:px-2 md:py-1.5", hot === r.key && "bg-canvas/80", hot && hot !== r.key && "opacity-50")}
         >
           <div className="min-w-0">
             <p className="truncate text-[13px] font-medium leading-tight">{r.label}</p>
-            {r.note && <div className="num mt-0.5 whitespace-nowrap text-[11px] leading-tight text-muted">{r.note}</div>}
+            {r.note && <div className="num mt-0.5 truncate text-[11px] leading-tight text-muted md:whitespace-nowrap">{r.note}</div>}
           </div>
-          <div className="relative h-5">
+          <div className="relative order-3 col-span-2 h-5 md:order-none md:col-span-1">
             <div className="absolute inset-0 overflow-hidden rounded-md bg-pill/50">
               <Grow frac={Math.max(0.02, r.frac)} delay={i * 0.05} className={cx("rounded-md", r.fill)} />
             </div>
@@ -560,7 +643,7 @@ function CrewReport() {
   return (
     <div className={SPLIT}>
       <div onPointerLeave={() => setHot(null)}>
-        <div className="mb-2 grid grid-cols-[1fr_112px_1fr] items-center text-xs">
+        <div className="mb-2 grid grid-cols-[1fr_84px_1fr] items-center text-xs md:grid-cols-[1fr_112px_1fr]">
           <div className="flex justify-end pr-2"><CrewChip crew="A" /></div>
           <span />
           <div className="pl-2"><CrewChip crew="B" /></div>
@@ -571,7 +654,7 @@ function CrewReport() {
             const aWins = m.lowerWins ? m.a < m.b : m.a > m.b;
             const gap = Math.abs(m.a - m.b);
             return (
-              <div key={m.label} onPointerEnter={() => setHot(m.label)} className={cx("relative grid grid-cols-[1fr_112px_1fr] items-center gap-2 rounded-lg px-2 py-1.5 transition duration-150", hot === m.label && "bg-canvas/80", hot && hot !== m.label && "opacity-50")}>
+              <div key={m.label} onPointerEnter={() => setHot(m.label)} className={cx("relative grid grid-cols-[1fr_84px_1fr] items-center gap-2 rounded-lg px-0 py-1.5 transition duration-150 md:grid-cols-[1fr_112px_1fr] md:px-2", hot === m.label && "bg-canvas/80", hot && hot !== m.label && "opacity-50")}>
                 <div className="flex items-center justify-end gap-2.5">
                   <span className={cx("num text-[13px]", aWins ? "font-semibold" : "text-muted")}>{m.fmt(m.a)}</span>
                   <div className="flex h-5 w-full max-w-[220px] justify-end overflow-hidden rounded-md bg-pill/50"><Grow frac={m.a / max} delay={i * 0.05} className="rounded-md bg-emerald" /></div>
@@ -628,7 +711,7 @@ function GateReport({ ruleOn }: { ruleOn: boolean }) {
     <div className={SPLIT}>
       <div>
         <HBars rows={[row("open", "Open-yard removals", open, "bg-emerald"), row("tight", "Tight-gate removals", tight, "bg-conflict/80")]} />
-        <div className="mt-3 grid grid-cols-3 gap-2.5 px-2">
+        <div className="mt-3 grid grid-cols-1 gap-2.5 px-1 md:grid-cols-3 md:px-2">
           <Tile label="Hours over quote" value={`+${hrs(over)}`} sub={`${hrs(sum(tight, "quotedHrs"))} → ${hrs(sum(tight, "actualHrs"))}`} tone="text-over" />
           <Tile label="Labor given away" value={usd(lost)} sub={`at ${usd(CREWS.A.rate)}/hr`} tone="text-over" />
           <Tile label="25% buffer adds" value={`+${usd(buffer)}`} sub="on these 2 jobs" tone="text-leaf" />

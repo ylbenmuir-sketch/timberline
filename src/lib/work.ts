@@ -230,7 +230,7 @@ export function buildWork({ jobs, quotes, paidIds, quotedLeadIds, invoicedIds = 
       phone: j.customer.phone,
       tags: j.siteTags ?? siteTagsFor(j.customer.name, j.propertyId),
       scope: j.title,
-      lines: j.scope.map((s) => ({ text: s.text, detail: s.detail })),
+      lines: [...j.scope.map((s) => ({ text: s.text, detail: s.detail })), ...(j.addons ?? []).map((a) => ({ text: `Add-on: ${a.text}`, detail: `Change order ${a.id} · approved on site · +${a.hours}h quoted`, price: a.price }))],
       crew: j.crew,
       when: done ? (j.completedOn ?? "Done") : j.week === "current" ? dayLabel(j.day) : "—",
       note: done ? (paid ? "Paid" : toInvoice ? "Not billed yet" : today ? "Invoice sent today" : "Net 7 · 3 days over") : undefined,

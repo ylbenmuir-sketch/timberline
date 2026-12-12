@@ -8,6 +8,9 @@ import { useStore } from "@/lib/store";
 
 export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
+/** True on a phone-width screen (below Tailwind's `md`). For event handlers only: layout itself is CSS. */
+export const isPhone = () => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches;
+
 // ── Motion language: fast, crisp, tactile ────────────────────
 
 export const EASE = [0.2, 0.8, 0.2, 1] as const;
@@ -385,7 +388,7 @@ export function Scrim({ onClose, label }: { onClose: () => void; label: string }
 export function Toasts({ shift, below }: { shift?: boolean; below?: boolean }) {
   const { toasts } = useStore();
   return (
-    <div className={cx("pointer-events-none fixed z-[70] flex flex-col items-end gap-2 transition-[right,top] duration-200", below ? "top-[92px]" : "top-[76px]", shift ? "right-[532px]" : "right-6")} aria-live="polite" data-testid="toasts">
+    <div className={cx("pointer-events-none fixed top-[60px] z-[70] flex flex-col items-end gap-2 transition-[right,top] duration-200 max-md:inset-x-3", below ? "md:top-[92px]" : "md:top-[76px]", shift ? "md:right-[532px]" : "md:right-6")} aria-live="polite" data-testid="toasts">
       <AnimatePresence initial={false}>
         {toasts.map((t) => (
           <motion.div
@@ -540,14 +543,14 @@ export function Tick({ className }: { className?: string }) {
 /** Page title with its one line of live figures on the left, outlined page actions on the right. */
 export function PageHeader({ title, stats, sub, children, badge }: { title: ReactNode; stats?: ReactNode[]; sub?: ReactNode; children?: ReactNode; badge?: ReactNode }) {
   return (
-    <div className="flex min-h-[52px] items-start justify-between gap-6">
+    <div className="flex flex-col gap-3 md:min-h-[52px] md:flex-row md:items-start md:justify-between md:gap-6">
       <div className="min-w-0">
         <div className="flex items-center gap-3">
-          <h1 className="whitespace-nowrap text-[28px] font-semibold leading-8 tracking-[-0.02em] text-ink">{title}</h1>
+          <h1 className="whitespace-nowrap text-2xl font-semibold leading-8 tracking-[-0.02em] text-ink md:text-[28px]">{title}</h1>
           {badge}
         </div>
         {(stats || sub) && (
-          <p className="num mt-1.5 flex flex-wrap items-center gap-x-2.5 whitespace-nowrap text-sm text-muted">
+          <p className="num mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-[13px] text-muted md:mt-1.5 md:whitespace-nowrap md:text-sm">
             {sub}
             {stats?.filter(Boolean).map((s, i) => (
               <span key={i} className="flex items-center gap-2.5">
@@ -558,7 +561,7 @@ export function PageHeader({ title, stats, sub, children, badge }: { title: Reac
           </p>
         )}
       </div>
-      {children && <div className="flex shrink-0 items-center gap-2.5 pt-0.5">{children}</div>}
+      {children && <div className="flex flex-wrap items-center gap-2 md:shrink-0 md:flex-nowrap md:gap-2.5 md:pt-0.5">{children}</div>}
     </div>
   );
 }
@@ -625,22 +628,23 @@ export interface Kpi {
 /** One white card, four figures, hairline dividers between them. */
 export function KpiStrip({ items, label }: { items: Kpi[]; label: string }) {
   return (
-    <section aria-label={label} className={cx(CARD, "grid divide-x divide-line")} style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
-      {items.map((k) => {
+    <section aria-label={label} className={cx(CARD, "grid grid-cols-2 overflow-hidden md:grid-cols-4 md:divide-x md:divide-line")}>
+      {items.map((k, i) => {
         const body = (
           <>
-            {k.icon}
+            {k.icon && <span className="shrink-0 max-md:hidden">{k.icon}</span>}
             <span className="min-w-0 flex-1">
-              <span className="block whitespace-nowrap text-[13px] text-muted">{k.label}</span>
-              <span className="mt-1.5 flex items-end justify-between gap-3">
-                <span className="num whitespace-nowrap text-[28px] font-semibold leading-8 tracking-[-0.02em] text-ink">{k.value}</span>
-                {k.spark && <Spark data={k.spark.data} tone={k.spark.tone} />}
+              <span className="block truncate text-[13px] text-muted">{k.label}</span>
+              <span className="mt-1 flex items-end justify-between gap-3 md:mt-1.5">
+                <span className="num whitespace-nowrap text-[22px] font-semibold leading-7 tracking-[-0.02em] text-ink md:text-[28px] md:leading-8">{k.value}</span>
+                {k.spark && <Spark data={k.spark.data} tone={k.spark.tone} className="max-md:hidden" />}
               </span>
-              <span className="num mt-1.5 flex h-5 items-center gap-1.5 whitespace-nowrap text-xs text-muted">{k.sub}</span>
+              <span className="num mt-1 flex min-h-5 flex-wrap items-center gap-x-1.5 text-xs text-muted md:mt-1.5 md:flex-nowrap md:whitespace-nowrap">{k.sub}</span>
             </span>
           </>
         );
-        const cls = "flex min-w-0 items-start gap-3.5 px-5 py-4 text-left first:rounded-l-xl last:rounded-r-xl";
+        // Phones stack the four figures two by two; the hairlines follow the grid.
+        const cls = cx("flex min-w-0 items-start gap-3.5 px-4 py-3.5 text-left md:px-5 md:py-4", i % 2 === 1 && "max-md:border-l max-md:border-line", i >= 2 && "max-md:border-t max-md:border-line");
         return k.onClick ? (
           <button key={k.label} onClick={k.onClick} className={cx(cls, "transition-colors duration-150 hover:bg-canvas/70")}>{body}</button>
         ) : (

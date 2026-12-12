@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Landing } from "@/components/landing/Landing";
 
 export const metadata: Metadata = {
-  title: "Timberline · Software built for $1M+ tree service companies",
+  title: "ArborFleet · Software built for $1M+ tree service companies",
   description: "Run crews without 15 phone calls a day, book heavy iron without double-booking, and see your real net profit every Friday. Built only for tree work. Founding rates from $79/mo.",
 };
 

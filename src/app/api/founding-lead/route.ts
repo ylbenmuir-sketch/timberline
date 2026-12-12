@@ -15,7 +15,7 @@ const PLANS = {
   starter: { label: "Starter $79/mo", price: 79 },
   fleet: { label: "Fleet $139/mo", price: 139 },
 } as const;
-const GROWTH = { label: "+ Timberline Growth $99/mo", price: 99 };
+const GROWTH = { label: "+ ArborFleet Growth $99/mo", price: 99 };
 const CREWS = ["1", "2", "3", "4", "5+"];
 
 type Plan = keyof typeof PLANS;
@@ -62,7 +62,7 @@ async function sendEmail(lead: Lead, selection: string, total: number): Promise<
     ["Monthly total", `$${total}/mo`],
   ];
   const html = `<div style="font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#111c16;max-width:520px">
-<p style="font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#146c43;margin:0 0 6px">Timberline · Founding Spot</p>
+<p style="font-size:12px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:#146c43;margin:0 0 6px">ArborFleet · Founding Spot</p>
 <h2 style="font-size:20px;margin:0 0 16px">${esc(lead.name)} · ${esc(lead.company)}</h2>
 <table style="border-collapse:collapse;width:100%;font-size:14px">${rows.map(([k, v]) => `<tr><td style="padding:8px 12px 8px 0;border-top:1px solid #e6eae7;color:#5a6b62;white-space:nowrap">${k}</td><td style="padding:8px 0;border-top:1px solid #e6eae7;font-weight:600">${esc(v)}</td></tr>`).join("")}</table>
 </div>`;
@@ -71,7 +71,7 @@ async function sendEmail(lead: Lead, selection: string, total: number): Promise<
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
-        from: process.env.FOUNDING_LEAD_FROM || "Timberline Leads <onboarding@resend.dev>",
+        from: process.env.FOUNDING_LEAD_FROM || "ArborFleet Leads <onboarding@resend.dev>",
         to: to.split(",").map((s) => s.trim()).filter(Boolean),
         reply_to: lead.email,
         subject: `Founding Spot: ${lead.company} (${selection})`,

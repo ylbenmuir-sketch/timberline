@@ -261,7 +261,7 @@ export function QuoteBuilder() {
                   {locked
                     ? "Quote is approved and locked."
                     : unscoped.length
-                      ? `Describe Pin #${(selected && !selectedLine ? selected : unscoped[0]).n} out loud. Timberline writes the line item.`
+                      ? `Describe Pin #${(selected && !selectedLine ? selected : unscoped[0]).n} out loud. ArborFleet writes the line item.`
                       : "All pins are scoped. Add a pin to add more work."}
                 </p>
               )}

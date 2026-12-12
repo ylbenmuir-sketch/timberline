@@ -110,7 +110,7 @@ export function LeadInbox({ onClose }: { onClose: () => void }) {
                 </p>
               )}
 
-              <div className="mt-3 grid grid-cols-3 gap-2">
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
                 <Btn size="md" disabled={!!c?.text} onClick={() => { textBackLead(l); toast(`Text sent · ${l.customer.name} · marked Contacted`); }}>
                   <MessageSquareText className="size-3.5" />{c?.text ? "Texted" : "Text back"}
                 </Btn>
