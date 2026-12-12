@@ -94,6 +94,7 @@ interface Store {
   addEstimate: (input: EstimateInput) => string;
   /** Save a quote built in the Live-Margin Quote Builder and mark it sent to the homeowner. */
   sendQuote: (draft: Omit<QuoteState, "id">) => string;
+  signOnSite: (draft: Omit<QuoteState, "id">, signedBy: string, slot?: { crew: CrewId; day: number }) => { id: string; job: Job };
   estimateFromLead: (lead: Lead) => string;
   approveQuote: (id: string) => void;
   scheduleQuote: (id: string) => Job | null;
@@ -408,7 +409,8 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
     (quote: QuoteState, slot?: { crew: CrewId; day: number }): Job => {
       const m = calcQuote(quote);
       const id = `WO-${nextCount("wo")}`;
-      const equipment: EquipId[] = m.equipment.map((e) => e.id);
+      const wo = quote.workOrder;
+      const equipment: EquipId[] = wo?.equipment.length ? wo.equipment : m.equipment.map((e) => e.id);
       const board = boardJobs(jobs);
       const baseline = findConflicts(board, blocks).length;
       const slots = (["A", "B"] as CrewId[])
@@ -438,10 +440,11 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
         tasksDone: [],
         equipment,
         price: m.total,
-        hours: m.hours,
+        hours: wo?.hours ?? m.hours,
         status: "scheduled",
         fromQuote: true,
-        siteTags: quote.siteTags,
+        siteTags: quote.siteTags ?? wo?.alerts.map((a): HazardTag => ({ key: /gate/i.test(a) ? "gate" : /power|wire|service drop|line/i.test(a) ? "power" : "drop", label: a, detail: "From the estimator's yard walk", level: "warn" })),
+        sitePhoto: quote.photo,
         sub: m.subCost ? { label: "Crane sub", amount: m.subCost } : undefined,
         yard: quote.yard?.map((p) => ({ ...p })),
       };
@@ -450,6 +453,21 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       return job;
     },
     [jobs, blocks],
+  );
+
+  /** Signed in the driveway: the quote is won on the spot and its work order goes straight to the board. */
+  const signOnSite = useCallback(
+    (draft: Omit<QuoteState, "id">, signedBy: string, slot?: { crew: CrewId; day: number }) => {
+      const id = `Q-${1047 + nextCount("quote")}`;
+      const q: QuoteState = { ...draft, id, sent: `Signed on site ${TODAY.date}`, created: "Today", approved: true, approvedOn: TODAY.date };
+      setQuotes((qs) => [...qs, q]);
+      const job = makeJob(q, slot);
+      const note = nextCount("note");
+      const clientId = slug(q.customer.name);
+      setNotes((n) => ({ ...n, [clientId]: [{ id: note, text: `Signed on site by ${signedBy} · ${usd(job.price)} · ${job.id} queued for ${DAYS[job.day].short} ${DAYS[job.day].date}`, kind: "note", label: "Won · Sales" }, ...(n[clientId] ?? [])] }));
+      return { id, job };
+    },
+    [makeJob],
   );
 
   const convertQuote = useCallback((): Job => makeJob(quote), [makeJob, quote]);
@@ -699,7 +717,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   const value = useMemo<Store>(
     () => ({
       mode, setMode, view: nav.view, intent: nav.intent, navKey: nav.key, go,
-      drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill,
+      drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, signOnSite, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill,
       quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote,
       jobs, toggleTask, swapDays, resolvedFix, setResolvedFix, onMyWay, finishJob, crewJobId, openCrewJob, enterCrew,
       paidIds, remindedIds, markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule,
@@ -708,7 +726,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon,
       reviewsQueued, toasts, toast, resetDemo: onReset,
     }),
-    [mode, nav, go, drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill, quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote, jobs,
+    [mode, nav, go, drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, signOnSite, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill, quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote, jobs,
       toggleTask, swapDays, resolvedFix, onMyWay, finishJob, crewJobId, openCrewJob, enterCrew, paidIds, remindedIds,
       markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule, reviewsQueued, toasts, toast, onReset,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,

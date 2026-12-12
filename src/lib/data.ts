@@ -47,6 +47,20 @@ export interface YardPin {
   line?: string;
 }
 
+/** A yard photo the estimator marked up in the driveway: numbered circles, each with a short label. */
+export interface SitePhoto {
+  /** A site photo path, or a downscaled data URL from the phone camera. */
+  src: string;
+  marks: { n: number; x: number; y: number; label: string }[];
+}
+
+/** What the crew needs to know, captured once on the yard walk and carried to the job when it is won. */
+export interface QuoteWorkOrder {
+  alerts: string[];
+  equipment: EquipId[];
+  hours: number;
+}
+
 export const PIN_ACTION: Record<PinAction, { label: string; color: string }> = {
   remove: { label: "Remove", color: "#E07A2E" },
   prune: { label: "Prune", color: "#146C43" },
@@ -148,6 +162,8 @@ export interface Job {
   storm?: boolean;
   /** Two or three words for tight cells: `Tulip poplar removal`. Falls back to the title. */
   short?: string;
+  /** The estimator's marked-up yard photo, carried over from the quote. */
+  sitePhoto?: SitePhoto;
   /** Change orders the customer approved while the crew was on site. Already included in `price` and `hours`. */
   addons?: { id: string; text: string; price: number; hours: number }[];
 }

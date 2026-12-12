@@ -16,6 +16,8 @@ import {
   type Lead,
   type LineItem,
   type Pin,
+  type QuoteWorkOrder,
+  type SitePhoto,
   type YardPin,
   mkCustomer,
 } from "./data";
@@ -44,6 +46,10 @@ export interface QuoteState {
   build?: QuoteBuild;
   /** Tree pins dropped on the site plan. Shown on the proposal and copied to the work order. */
   yard?: YardPin[];
+  /** The estimator's yard photo with numbered tree circles. */
+  photo?: SitePhoto;
+  /** Crew work order drafted on the yard walk, so nothing is entered twice when the quote is won. */
+  workOrder?: QuoteWorkOrder;
 }
 
 export interface QuoteBuild {
