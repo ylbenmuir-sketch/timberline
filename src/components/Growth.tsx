@@ -91,7 +91,7 @@ export function Growth() {
           <div className={cx("px-5 pb-4 pt-3.5 transition-opacity", !missedCall.on && "opacity-55")}>
             <div className="flex items-baseline justify-between gap-3">
               <Eyebrow>Auto-text template</Eyebrow>
-              <span className="num text-[11px] text-faint">{draft.length} characters · sends from (865) 555-0100</span>
+              <span className="num text-[11px] text-faint">{draft.length} characters · sends from 865-555-0100</span>
             </div>
             <textarea
               value={draft}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import { CalendarDays, ChartNoAxesColumn, ClipboardList, Command, House, Plus, Search, Sprout, Trees, Users } from "lucide-react";
 import { COMPANY, TODAY, type CrewId } from "@/lib/data";
@@ -13,6 +14,7 @@ import { ClientDrawer, JobDrawer } from "./Drawers";
 import { Growth } from "./Growth";
 import { Home } from "./Home";
 import { JobsBilling } from "./JobsBilling";
+import { LeadInbox, LeadInboxButton } from "./LeadInbox";
 import { NewEstimate } from "./NewEstimate";
 import { Reports } from "./Reports";
 import { Schedule } from "./Schedule";
@@ -30,6 +32,8 @@ const NAV: { key: View; label: string; icon: typeof Trees }[] = [
 export function Shell() {
   const { view, navKey, go, jobs, blocks, drawer, closeDrawer, estimateOpen, setEstimateOpen, resetDemo } = useStore();
   const [palette, setPalette] = useState(false);
+  const [inbox, setInbox] = useState(false);
+  const closeInbox = useCallback(() => setInbox(false), []);
   const closePalette = useCallback(() => setPalette(false), []);
   const closeEstimate = useCallback(() => setEstimateOpen(false), [setEstimateOpen]);
   const mainRef = useRef<HTMLElement>(null);
@@ -119,7 +123,12 @@ export function Shell() {
             ))}
           </button>
 
-          <div className="flex items-center justify-between px-5 py-4">
+          <Link href="/crew" className="group mx-2.5 mt-2 flex h-8 items-center justify-between rounded-lg px-3 text-xs font-medium text-sage/80 transition-colors duration-150 hover:bg-white/[0.05] hover:text-white">
+            Crew View
+            <span aria-hidden className="transition-transform duration-150 group-hover:translate-x-0.5">→</span>
+          </Link>
+
+          <div className="flex items-center justify-between px-5 pb-4 pt-2">
             <p className="num whitespace-nowrap text-xs text-mist/80">{COMPANY.town}</p>
             <button onClick={resetDemo} className="text-xs text-sage/80 underline-offset-4 transition hover:text-white hover:underline">Reset demo</button>
           </div>
@@ -127,7 +136,7 @@ export function Shell() {
 
         <div className="relative flex min-w-0 flex-1 flex-col">
           <header className="absolute inset-x-0 top-0 z-20 flex h-14 items-center gap-4 border-b border-line bg-canvas px-6">
-            <div className="flex w-60 shrink-0 items-baseline gap-2.5">
+            <div className="flex w-56 shrink-0 items-baseline gap-2.5">
               <h1 className="whitespace-nowrap text-[15px] font-semibold tracking-tight text-ink">{NAV.find((n) => n.key === view)!.label}</h1>
               <span className="num whitespace-nowrap text-[13px] text-faint">{TODAY.short}, {TODAY.date}</span>
             </div>
@@ -138,11 +147,12 @@ export function Shell() {
               aria-label="Open search and Ask Timberline"
             >
               <Search className="size-4 shrink-0" />
-              <span className="flex-1 whitespace-nowrap">{COMMAND_PLACEHOLDER}</span>
+              <span className="min-w-0 flex-1 truncate">{COMMAND_PLACEHOLDER}</span>
               <kbd className="flex shrink-0 items-center gap-0.5 rounded-md bg-warm px-1.5 py-0.5 text-[11px] font-medium text-muted"><Command className="size-3" />K</kbd>
             </button>
 
-            <div className="flex w-60 shrink-0 items-center justify-end gap-3">
+            <div className="flex shrink-0 items-center justify-end gap-2.5">
+              <LeadInboxButton onOpen={() => setInbox(true)} expanded={inbox} />
               <button
                 onClick={() => setEstimateOpen(true)}
                 className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-lg bg-orange pl-3 pr-4 text-[13px] font-semibold text-white transition duration-150 hover:bg-orange-hover active:scale-[0.97]"
@@ -177,6 +187,13 @@ export function Shell() {
           {drawer && (
             <Drawer key="drawer" onClose={closeDrawer} label={drawer.type === "job" ? `Job ${drawer.id}` : "Client"}>
               {drawer.type === "job" ? <JobDrawer key={drawer.id} id={drawer.id} onClose={closeDrawer} /> : <ClientDrawer key={drawer.id} id={drawer.id} onClose={closeDrawer} />}
+            </Drawer>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
+          {inbox && (
+            <Drawer key="inbox" onClose={closeInbox} label="Incoming leads">
+              <LeadInbox onClose={closeInbox} />
             </Drawer>
           )}
         </AnimatePresence>

@@ -3,10 +3,12 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { hrs, usd } from "@/lib/data";
-import { NUDGE_CAP, useStore, useWork } from "@/lib/store";
+import { isOverrun } from "@/lib/crew";
+import { NUDGE_CAP, useOnsiteMinutes, useStore, useWork } from "@/lib/store";
 import { matchesFilter, searchWork, total, type WorkFilter, type WorkItem } from "@/lib/work";
 import { SearchInput } from "./Clients";
-import { LiveHours, StagePill } from "./Drawers";
+import { AccountingSync } from "./Accounting";
+import { StagePill } from "./Drawers";
 import { AnimatedNumber, Btn, Card, CrewChip, MarginBar, ROW, ROWS, Tabs, Th, cx } from "./ui";
 
 const TABS: { key: WorkFilter; label: string }[] = [
@@ -19,6 +21,21 @@ const TABS: { key: WorkFilter; label: string }[] = [
 ];
 
 const TD = "px-4 py-3 first:pl-5 last:pr-5";
+
+/** Actual hours for a row: live off the geofence while the crew is on site, and flagged once they pass 120% of the quote. */
+function ActualHours({ w }: { w: WorkItem }) {
+  const live = w.job?.status === "onsite";
+  const min = useOnsiteMinutes(live ? w.job : undefined);
+  const act = w.actHrs ?? (live ? min / 60 : null);
+  if (act === null) return <span className="text-faint">—</span>;
+  const flagged = w.estHrs !== null && isOverrun(act, w.estHrs);
+  return (
+    <>
+      <span className={cx(flagged || (w.estHrs !== null && !live && act > w.estHrs * 1.1) ? "font-medium text-over" : live && "font-medium text-leaf")}>{live ? `${act.toFixed(1)}h` : hrs(act)}</span>
+      {flagged && w.estHrs !== null && <span className="mt-0.5 block text-[11px] font-semibold leading-tight text-over" data-testid="overrun-flag">Overrun · {Math.round((act / w.estHrs) * 100)}%</span>}
+    </>
+  );
+}
 
 export function JobsBilling() {
   const { intent, openJob, markPaid, sendInvoice, scheduleQuote, toast, nudges } = useStore();
@@ -49,6 +66,8 @@ export function JobsBilling() {
         <Tabs<WorkFilter> label="Filter by stage" value={filter} onChange={setFilter} items={TABS.map((t) => ({ ...t, count: work.filter((w) => matchesFilter(w, t.key)).length }))} />
         <SearchInput value={query} onChange={setQuery} placeholder="Client, address, scope, WO #…" label="Search jobs" />
       </div>
+
+      <AccountingSync />
 
       <Card className="overflow-hidden" label="Jobs and billing">
         <table className="w-full text-[13px]">
@@ -92,14 +111,7 @@ export function JobsBilling() {
                     <p className="num mt-0.5 text-xs leading-tight text-muted">{w.when}</p>
                   </td>
                   <td className={cx(TD, "num whitespace-nowrap text-right")}>
-                    {w.estHrs === null ? "—" : hrs(w.estHrs)} <span className="text-faint">/</span>{" "}
-                    {w.actHrs !== null ? (
-                      <span className={cx(w.estHrs !== null && w.actHrs > w.estHrs * 1.1 && "font-medium text-over")}>{hrs(w.actHrs)}</span>
-                    ) : w.job?.status === "onsite" ? (
-                      <span className="font-medium text-leaf"><LiveHours job={w.job} /></span>
-                    ) : (
-                      <span className="text-faint">—</span>
-                    )}
+                    {w.estHrs === null ? "—" : hrs(w.estHrs)} <span className="text-faint">/</span> <ActualHours w={w} />
                   </td>
                   <td className={cx(TD, "num whitespace-nowrap text-right font-medium")}>{usd(w.value)}</td>
                   <td className={cx(TD, "whitespace-nowrap text-right")}><MarginBar margin={w.econ.margin} /></td>

@@ -3,10 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowLeft, Check, Trees, X } from "lucide-react";
+import { ArrowLeft, Camera, Check, Trees, X } from "lucide-react";
 import { COMPANY, type Lead, type PhotoKind } from "@/lib/data";
 import { LEAD_NEEDS, LEAD_PHOTOS, LEAD_URGENCY, leadWorkId, type LeadNeed, type LeadUrgency } from "@/lib/hub";
+import { shrinkImage } from "@/lib/address";
 import { useStore } from "@/lib/store";
+import { AddressAutocomplete, PhoneInput } from "./inputs";
 import { JobPhoto } from "./JobPhoto";
 import { DrawnCheck, EASE, SPRING_SOFT, Scrim, cx } from "./ui";
 
@@ -42,6 +44,8 @@ export function LeadForm({ office, onDone, onEstimate }: { office?: boolean; onD
   const [need, setNeed] = useState<LeadNeed>("removal");
   const [urgency, setUrgency] = useState<LeadUrgency>("week");
   const [photo, setPhoto] = useState<PhotoKind | null>(null);
+  /** The homeowner's own photo, downscaled. Picking a sample clears it and the other way round. */
+  const [upload, setUpload] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
   const [sent, setSent] = useState<Lead | null>(null);
 
@@ -50,11 +54,12 @@ export function LeadForm({ office, onDone, onEstimate }: { office?: boolean; onD
     e.preventDefault();
     setTried(true);
     if (missing) return;
-    setSent(addLead({ ...f, need, urgency, photo }));
+    setSent(addLead({ ...f, need, urgency, photo: upload ? null : photo, photoUrl: upload ?? undefined }));
   };
   const again = () => {
     setF({ name: "", phone: "", address: "" });
     setPhoto(null);
+    setUpload(null);
     setTried(false);
     setSent(null);
   };
@@ -89,8 +94,8 @@ export function LeadForm({ office, onDone, onEstimate }: { office?: boolean; onD
 
       <label className="block"><Label>Name</Label><input value={f.name} onChange={(e) => setF((x) => ({ ...x, name: e.target.value }))} placeholder="First and last name" autoComplete="name" className={cx(FIELD, bad(f.name))} /></label>
       <div className="grid grid-cols-2 gap-2.5">
-        <label className="block"><Label>Phone</Label><input value={f.phone} onChange={(e) => setF((x) => ({ ...x, phone: e.target.value }))} placeholder="(865) 555-0100" inputMode="tel" autoComplete="tel" className={cx(FIELD, "num", bad(f.phone))} /></label>
-        <label className="block"><Label>Address</Label><input value={f.address} onChange={(e) => setF((x) => ({ ...x, address: e.target.value }))} placeholder="Street address" autoComplete="street-address" className={cx(FIELD, bad(f.address))} /></label>
+        <label className="block"><Label>Phone</Label><PhoneInput value={f.phone} onChange={(phone) => setF((x) => ({ ...x, phone }))} aria-label="Phone" className={cx(FIELD, bad(f.phone))} /></label>
+        <label className="block"><Label>Address</Label><AddressAutocomplete value={f.address} onChange={(address) => setF((x) => ({ ...x, address }))} aria-label="Address" placeholder="Start typing your street" className={cx(FIELD, bad(f.address))} /></label>
       </div>
 
       <fieldset>
@@ -109,17 +114,40 @@ export function LeadForm({ office, onDone, onEstimate }: { office?: boolean; onD
       </fieldset>
 
       <fieldset>
-        <legend><Label>Photo of the tree <span className="font-normal text-faint">· tap a sample</span></Label></legend>
-        <div className="grid grid-cols-3 gap-2">
+        <legend><Label>Photo of the tree <span className="font-normal text-faint">· tap a sample or upload yours</span></Label></legend>
+        <div className="grid grid-cols-[repeat(3,minmax(0,1fr))_60px] gap-1.5">
           {LEAD_PHOTOS.map((p) => {
-            const on = photo === p.key;
+            const on = photo === p.key && !upload;
             return (
-              <button key={p.key} type="button" aria-pressed={on} aria-label={`Attach sample photo: ${p.label}`} onClick={() => setPhoto(on ? null : p.key)} className={cx("relative rounded-lg text-left transition", on ? "ring-2 ring-forest ring-offset-2" : "hover:opacity-90")}>
-                <JobPhoto kind={p.key} shot="before" plain caption={p.label} />
+              <button key={p.key} type="button" aria-pressed={on} aria-label={`Attach sample photo: ${p.label}`} onClick={() => { setUpload(null); setPhoto(on ? null : p.key); }} className={cx("relative rounded-lg text-left transition", on ? "ring-2 ring-forest ring-offset-2" : "hover:opacity-90")}>
+                <JobPhoto kind={p.key} shot="before" plain caption={p.label} captionClassName="!px-2 text-center" />
                 {on && <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-forest text-white"><Check className="size-3" strokeWidth={3} /></span>}
               </button>
             );
           })}
+          <label
+            className={cx("relative flex cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-lg border border-dashed text-[11px] font-medium text-muted transition-colors focus-within:outline focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-orange hover:bg-canvas hover:text-ink", upload ? "border-forest ring-2 ring-forest ring-offset-2" : "border-line-strong")}
+            style={upload ? { backgroundImage: `url(${upload})`, backgroundSize: "cover", backgroundPosition: "center" } : undefined}
+            data-testid="lead-upload"
+          >
+            <input
+              type="file"
+              accept="image/*"
+              aria-label="Upload your own photo of the tree"
+              className="sr-only"
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                shrinkImage(file).then((url) => { setUpload(url); setPhoto(null); }).catch(() => setUpload(null));
+              }}
+            />
+            {upload ? (
+              <span className="absolute right-1.5 top-1.5 grid size-5 place-items-center rounded-full bg-forest text-white"><Check className="size-3" strokeWidth={3} /></span>
+            ) : (
+              <><Camera className="size-4" strokeWidth={1.75} />Upload</>
+            )}
+          </label>
         </div>
       </fieldset>
 

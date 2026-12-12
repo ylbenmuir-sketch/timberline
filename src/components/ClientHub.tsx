@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Copy, MessageSquareText, Phone, Star, Trees } from "lucide-react";
 import { COMPANY, CREWS, PIN_ACTION, PIN_WOOD, PROPERTIES, TODAY, usd } from "@/lib/data";
-import { HUB_STAGES, resolveHub, reviewStarter, type HubData, type HubStage } from "@/lib/hub";
+import { FINANCE_APR, FINANCE_MIN, FINANCE_MONTHS, HUB_STAGES, monthlyPayment, resolveHub, reviewStarter, type HubData, type HubStage } from "@/lib/hub";
 import { useStore } from "@/lib/store";
 import { JobPhoto } from "./JobPhoto";
 import { PinBadge, YardPlan } from "./YardPlan";
@@ -14,7 +14,7 @@ import { Avatar, DrawnCheck, EASE, Tabs, cx } from "./ui";
 // The homeowner's one link. No login, and nothing on it but their own job: scope, price,
 // date, crew lead and photos. Hours, costs and margin never leave the office.
 
-const OFFICE_PHONE = "(865) 555-0100";
+const OFFICE_PHONE = "865-555-0100";
 const OWNER = COMPANY.owner.split(" ")[0];
 const CTA = "flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-forest text-sm font-semibold text-white transition duration-150 hover:bg-leaf active:scale-[0.99] disabled:opacity-40 disabled:active:scale-100";
 const QUIET = "flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-white text-[13px] font-medium text-ink ring-1 ring-line-strong transition duration-150 hover:bg-canvas active:scale-[0.99]";
@@ -44,7 +44,7 @@ function Done({ title, children }: { title: string; children?: ReactNode }) {
   );
 }
 
-function ScopeList({ d, lines = d.lines, total = d.total, totalLabel = "Total" }: { d: HubData; lines?: HubData["lines"]; total?: number; totalLabel?: string }) {
+function ScopeList({ d, lines = d.lines, total = d.total, totalLabel = "Total", finance }: { d: HubData; lines?: HubData["lines"]; total?: number; totalLabel?: string; finance?: boolean }) {
   return (
     <ul className="divide-y divide-line rounded-lg ring-1 ring-line">
       {lines.map((l, i) => (
@@ -58,9 +58,53 @@ function ScopeList({ d, lines = d.lines, total = d.total, totalLabel = "Total" }
       ))}
       <li className="flex items-baseline justify-between gap-4 rounded-b-lg bg-canvas/70 px-3.5 py-2.5">
         <span className="text-sm font-semibold">{totalLabel}</span>
-        <span className="num text-base font-semibold" data-testid="hub-total">{usd(total)}</span>
+        <span className="text-right">
+          <span className="num block text-base font-semibold" data-testid="hub-total">{usd(total)}</span>
+          {finance && <FromMonthly total={total} />}
+        </span>
       </li>
     </ul>
+  );
+}
+
+/** The quiet line beside a total: `or from $118/mo · 24 mos · Pay over time`. */
+function FromMonthly({ total }: { total: number }) {
+  return <span className="num mt-0.5 block whitespace-nowrap text-xs text-muted" data-testid="finance-callout">or from <span className="font-semibold text-forest">{usd(monthlyPayment(total))}/mo</span> · {FINANCE_MONTHS} mos · Pay over time</span>;
+}
+
+type Plan = "full" | "finance";
+
+/** Pay in full or over time, chosen before they sign. Shown on proposals above the financing floor. */
+function PlanChoice({ total, plan, onChange }: { total: number; plan: Plan; onChange: (p: Plan) => void }) {
+  const monthly = monthlyPayment(total);
+  const options: { key: Plan; label: string; figure: string; note: string }[] = [
+    { key: "full", label: "Pay in full", figure: usd(total), note: "Due when the work is finished" },
+    { key: "finance", label: "Pay over time", figure: `${usd(monthly)}/mo`, note: `${FINANCE_MONTHS} monthly payments` },
+  ];
+  return (
+    <div className="mb-4" data-testid="plan-choice">
+      <Label>How would you like to pay?</Label>
+      <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label="How would you like to pay?">
+        {options.map((o) => {
+          const on = plan === o.key;
+          return (
+            <button key={o.key} type="button" role="radio" aria-checked={on} onClick={() => onChange(o.key)} className={cx("rounded-lg px-3.5 py-3 text-left ring-1 transition-colors", on ? "bg-forest/[0.06] ring-forest" : "ring-line hover:bg-canvas")}>
+              <span className="flex items-center gap-2 text-[13px] font-medium">
+                <span className={cx("grid size-4 shrink-0 place-items-center rounded-full ring-1", on ? "bg-forest ring-forest" : "ring-line-strong")}>{on && <span className="size-1.5 rounded-full bg-white" />}</span>
+                {o.label}
+              </span>
+              <span className="num mt-1.5 block text-lg font-semibold leading-tight tracking-tight">{o.figure}</span>
+              <span className="num mt-0.5 block text-xs text-muted">{o.note}</span>
+            </button>
+          );
+        })}
+      </div>
+      {plan === "finance" && (
+        <p className="num mt-2 text-xs leading-relaxed text-muted" data-testid="plan-preview">
+          {FINANCE_MONTHS} payments of {usd(monthly)} · {(FINANCE_APR * 100).toFixed(2)}% APR · {usd(monthly * FINANCE_MONTHS)} in all. First payment after the work is finished. No fee to pay it off early. A soft credit check at signing does not affect your score.
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -87,6 +131,7 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
   const [tier, setTier] = useState(d.tiers?.find((t) => t.selected)?.name);
   const [signing, setSigning] = useState(false);
   const [name, setName] = useState("");
+  const [plan, setPlan] = useState<Plan>("full");
 
   const signed = d.state.signedBy;
   const base = d.tiers?.find((t) => t.selected);
@@ -96,12 +141,14 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
   const taken = offers.filter((o) => ticked.includes(o.label));
   const total = d.total + (picked && base ? picked.price - base.price : 0) + taken.reduce((s, o) => s + o.price, 0);
   const property = d.propertyId ? PROPERTIES[d.propertyId] : null;
+  const canFinance = total > FINANCE_MIN;
+  const financed = canFinance && plan === "finance";
 
   const sign = () => {
     const sig = name.trim();
     if (sig.length < 2) return;
     hold();
-    hubSign(d, sig, { addons: taken, tier: picked?.name, total });
+    hubSign(d, sig, { addons: taken, tier: picked?.name, total, plan: financed ? "finance" : "full" });
   };
 
   return (
@@ -158,7 +205,7 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
       ) : (
         <section>
           <Label>Scope of work</Label>
-          <div className="mt-1.5"><ScopeList d={d} total={signed ? d.total : total} totalLabel={signed ? "Approved total" : "Your total"} /></div>
+          <div className="mt-1.5"><ScopeList d={d} total={signed ? d.total : total} totalLabel={signed ? "Approved total" : "Your total"} finance={!signed && canFinance} /></div>
         </section>
       )}
 
@@ -187,7 +234,7 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
 
       {signed ? (
         <Done title={`Approved. Thank you, ${d.first}.`}>
-          <p>Signed by <span className="font-medium italic text-ink">{signed}</span> · {TODAY.date} · {usd(d.total)}</p>
+          <p>Signed by <span className="font-medium italic text-ink">{signed}</span> · {TODAY.date} · {usd(d.total)}{d.state.plan === "finance" ? ` · pay over time, ${usd(monthlyPayment(d.total))}/mo for ${FINANCE_MONTHS} mos` : ""}</p>
           <p>{d.dateConfirmed ? `You're on the schedule for ${d.date}.` : "We're locking in your day now and will text the confirmed date shortly."}</p>
         </Done>
       ) : (
@@ -195,9 +242,13 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
           {d.tiers && (
             <p className="mb-3 flex items-baseline justify-between">
               <span className="text-sm text-muted">Your total</span>
-              <span className="num text-xl font-semibold tracking-tight" data-testid="hub-total">{usd(total)}</span>
+              <span className="text-right">
+                <span className="num block text-xl font-semibold tracking-tight" data-testid="hub-total">{usd(total)}</span>
+                {canFinance && <FromMonthly total={total} />}
+              </span>
             </p>
           )}
+          {canFinance && <PlanChoice total={total} plan={plan} onChange={setPlan} />}
           <AnimatePresence initial={false} mode="wait">
             {signing ? (
               <motion.div key="sign" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: EASE }} className="space-y-2.5">
@@ -208,13 +259,13 @@ function Proposal({ d, hold }: { d: HubData; hold: () => void }) {
                 <div className="flex h-14 items-end rounded-lg bg-canvas/70 px-3.5 pb-2 ring-1 ring-line" aria-hidden>
                   <span className="min-w-0 flex-1 truncate border-b border-line-strong pb-0.5 font-serif text-2xl italic leading-none text-ink">{name || " "}</span>
                 </div>
-                <p className="text-xs leading-relaxed text-muted">By signing you approve the scope above for <span className="num font-medium text-ink">{usd(total)}</span>. Nothing is due until the work is finished.</p>
-                <button type="button" className={CTA} disabled={name.trim().length < 2} onClick={sign}>Sign &amp; Approve {usd(total)}</button>
+                <p className="text-xs leading-relaxed text-muted">By signing you approve the scope above for <span className="num font-medium text-ink">{usd(total)}</span>{financed ? <>, paid over {FINANCE_MONTHS} months at <span className="num font-medium text-ink">{usd(monthlyPayment(total))}/mo</span></> : null}. Nothing is due until the work is finished.</p>
+                <button type="button" className={CTA} disabled={name.trim().length < 2} onClick={sign}>Sign &amp; Approve {financed ? `${usd(monthlyPayment(total))}/mo` : usd(total)}</button>
               </motion.div>
             ) : (
               <motion.div key="cta" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.15 }}>
                 <button type="button" className={CTA} onClick={() => setSigning(true)}>Approve &amp; Sign</button>
-                <p className="mt-2 text-center text-xs text-faint">No deposit · nothing due until the work is finished</p>
+                <p className="mt-2 text-center text-xs text-faint">{financed ? `Pay over time · ${usd(monthlyPayment(total))}/mo for ${FINANCE_MONTHS} mos · no deposit` : "No deposit · nothing due until the work is finished"}</p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -330,7 +381,14 @@ function Invoice({ d, hold, onReview }: { d: HubData; hold: () => void; onReview
 
       <section className="grid grid-cols-2 gap-2.5" aria-label="Job photos">
         <JobPhoto kind={d.photo} shot="before" caption="On arrival" />
-        <JobPhoto kind={d.photo} shot="after" caption="Raked and blown clean" />
+        {d.afterPhotoUrl ? (
+          <figure className="flex flex-col overflow-hidden rounded-lg border border-line" data-testid="hub-after-photo">
+            <div role="img" aria-label="After photo from the crew" className="min-h-0 flex-1 bg-cover bg-center" style={{ backgroundImage: `url(${d.afterPhotoUrl})` }} />
+            <figcaption className="num truncate border-t border-line bg-white px-2.5 py-1.5 text-[11px] text-muted">After · from the crew</figcaption>
+          </figure>
+        ) : (
+          <JobPhoto kind={d.photo} shot="after" caption="Raked and blown clean" />
+        )}
       </section>
 
       <section>
@@ -350,8 +408,8 @@ function Invoice({ d, hold, onReview }: { d: HubData; hold: () => void; onReview
         </>
       ) : (
         <div>
-          <button type="button" className={CTA} onClick={() => { hold(); hubPay(d); }}>Pay {usd(d.total)} Now</button>
-          <p className="mt-2 text-center text-xs text-faint">Card or bank transfer · secure checkout</p>
+          <button type="button" className={CTA} onClick={() => { hold(); hubPay(d); }}>{d.state.plan === "finance" ? `Start Plan · ${usd(monthlyPayment(d.total))}/mo` : `Pay ${usd(d.total)} Now`}</button>
+          <p className="mt-2 text-center text-xs text-faint">{d.state.plan === "finance" ? `Pay over time · ${FINANCE_MONTHS} monthly payments · secure checkout` : "Card or bank transfer · secure checkout"}</p>
         </div>
       )}
     </div>
@@ -442,8 +500,8 @@ function Review({ d }: { d: HubData }) {
 // ── Page ─────────────────────────────────────────────────────
 
 export function ClientHub({ id }: { id: string }) {
-  const { jobs, quotes, leads, paidIds, hub } = useStore();
-  const d = useMemo(() => resolveHub(id, { jobs, quotes, leads, paidIds, hub }), [id, jobs, quotes, leads, paidIds, hub]);
+  const { jobs, quotes, leads, paidIds, hub, crewField } = useStore();
+  const d = useMemo(() => resolveHub(id, { jobs, quotes, leads, paidIds, hub, crewField }), [id, jobs, quotes, leads, paidIds, hub, crewField]);
   /** The stage on screen. Starts where the job really is; the demo bar can walk it anywhere, and signing or paying holds the page on its confirmation. */
   const [picked, setPicked] = useState<HubStage | null>(null);
   const stage = picked ?? d?.natural ?? "proposal";

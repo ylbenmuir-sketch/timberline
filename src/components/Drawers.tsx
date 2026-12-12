@@ -3,11 +3,12 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import Link from "next/link";
-import { BellRing, ExternalLink, Mail, MessageSquareText, NotebookPen, Phone, Plus } from "lucide-react";
+import { BellRing, ExternalLink, Mail, MessageSquareText, NotebookPen, Phone, Plus, ShieldCheck } from "lucide-react";
 import { COMPANY, CREWS, PROPERTIES, hrs, pct, usd, type HazardTag, type Job } from "@/lib/data";
 import { HUB_ORIGIN, hubPath } from "@/lib/hub";
-import { NUDGE_CAP, useOnsiteMinutes, useStore, useWork } from "@/lib/store";
-import { nextUp, smsTemplate, type PillTone, type WorkItem } from "@/lib/work";
+import { crewPins } from "@/lib/crew";
+import { NUDGE_CAP, useOnsiteMinutes, useOverruns, useStore, useWork } from "@/lib/store";
+import { nextUp, smsTemplate, treeInventory, type PillTone, type WorkItem } from "@/lib/work";
 import { PinBadge, PinInstruction, YardPlan } from "./YardPlan";
 import { Avatar, Btn, DrawerHead, DrawerSection, EASE, Eyebrow, HazardPill, HazardIcon, Pill, cx, marginText } from "./ui";
 
@@ -117,7 +118,7 @@ export function TextForm({ clientId, client, phone, template, onClose, className
         className="w-full resize-none rounded-lg bg-white px-2.5 py-2 text-[13px] leading-relaxed text-ink outline-none ring-1 ring-rail/[0.08] transition focus:ring-2 focus:ring-forest/40"
       />
       <div className="mt-1.5 flex items-center justify-between gap-1.5">
-        <span className="num px-1.5 text-[11px] text-faint">{text.length} characters · sends from (865) 555-0100</span>
+        <span className="num px-1.5 text-[11px] text-faint">{text.length} characters · sends from 865-555-0100</span>
         <span className="flex gap-1.5">
           <Btn size="xs" variant="ghost" onClick={onClose}>Cancel</Btn>
           <Btn size="xs" variant="dark" disabled={!text.trim()} onClick={send}>{sendLabel ?? "Send Text"}</Btn>
@@ -144,14 +145,18 @@ export function nudgeTemplate(w: WorkItem): string {
 const COST_FILL = ["bg-forest", "bg-bark", "bg-line-strong"];
 
 export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { drawer, openClient, openJob, go, markPaid, sendReminder, sendInvoice, remindedIds, approveQuote, scheduleQuote, estimateFromLead, finishJob, toast, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder } = useStore();
+  const { drawer, openClient, openJob, go, markPaid, sendReminder, sendInvoice, remindedIds, approveQuote, scheduleQuote, estimateFromLead, finishJob, toast, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, crewField } = useStore();
   const { work } = useWork();
+  const overrun = useOverruns().find((o) => o.job.id === id);
   /** One composer at a time: a plain text, or a quote nudge when the drawer was opened from a Nudge button. */
   const [panel, setPanel] = useState<"text" | "nudge" | null>(drawer?.type === "job" && drawer.nudge ? "nudge" : null);
   const w = work.find((x) => x.id === id);
   if (!w) return null;
 
   const yard = w.job?.yard ?? w.quote?.yard;
+  /** What the crew has logged against this work order from the field app. */
+  const field = w.job ? crewField[w.job.id] : undefined;
+  const fieldTrees = w.job ? crewPins(w.job).filter((p) => p.action !== "keep").length : 0;
   const unsigned = !!w.quote?.sent && !w.quote.approved;
   const nudged = nudges[w.id] ?? 0;
   const capped = nudged >= NUDGE_CAP;
@@ -247,6 +252,33 @@ export function JobDrawer({ id, onClose }: { id: string; onClose: () => void }) 
         <DrawerSection title="Site access">
           <HazardList tags={w.tags} />
         </DrawerSection>
+
+        {(field || overrun) && (
+          <DrawerSection title="Field updates" right={<span className="num text-[11px] text-faint">From the crew app · Crew {w.crew}</span>}>
+            <ul className="divide-y divide-line/70 rounded-lg ring-1 ring-rail/[0.07]" data-testid="field-updates">
+              {overrun && (
+                <li className="num flex items-center gap-2.5 bg-danger-tint px-3.5 py-2.5 text-[13px] font-semibold text-over" data-testid="drawer-overrun">
+                  <span className="size-2 shrink-0 rounded-[2px] bg-conflict" />
+                  Overrun flag · {overrun.hours.toFixed(1)}h of {hrs(overrun.job.hours)} quoted · {Math.round(overrun.ratio * 100)}%
+                </li>
+              )}
+              {field?.tailgateAt && (
+                <li className="px-3.5 py-2.5" data-testid="drawer-tailgate">
+                  <p className="num flex items-center gap-2 text-[13px] font-semibold text-forest"><ShieldCheck className="size-4 shrink-0" />Tailgate Cleared · {field.tailgateAt}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-muted">{(field.tailgateItems ?? []).join(" · ")}</p>
+                </li>
+              )}
+              {field?.omw && <li className="num px-3.5 py-2.5 text-[13px]"><span className="font-medium">On My Way texted</span><span className="text-muted"> · arrival window and client link sent to {w.client.split(/[\s&]+/)[0]}</span></li>}
+              {field && field.pinsDone.length > 0 && <li className="num px-3.5 py-2.5 text-[13px]"><span className="font-medium">{field.pinsDone.length} of {fieldTrees} trees done</span><span className="text-muted"> · pins {[...field.pinsDone].sort((a, b) => a - b).join(", ")}</span></li>}
+              {field?.afterPhoto && (
+                <li className="flex items-center gap-3 px-3.5 py-2.5 text-[13px]">
+                  {field.afterPhoto.startsWith("data:") && <span role="img" aria-label="After photo" className="h-10 w-14 shrink-0 rounded-md border border-line bg-cover bg-center" style={{ backgroundImage: `url(${field.afterPhoto})` }} />}
+                  <span className="num min-w-0"><span className="font-medium">After photo attached</span><span className="text-muted"> · finished {field.finishedAt}</span></span>
+                </li>
+              )}
+            </ul>
+          </DrawerSection>
+        )}
 
         <DrawerSection title="Margin" right={<span className="text-[11px] text-faint">{e.projected ? "Projected · after overhead" : "Actual hours · after overhead"}</span>}>
           <div className="flex items-baseline justify-between">
@@ -371,7 +403,7 @@ const SPEC_TONE = { danger: "text-over", warn: "text-amber-ink", info: "text-ink
 const DOT: Record<PillTone, string> = { good: "bg-leaf", warn: "bg-gold", bad: "bg-conflict", neutral: "bg-line-strong" };
 
 export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void }) {
-  const { openJob, openEstimate, markPaid, notes, addNote, toast } = useStore();
+  const { openJob, openEstimate, markPaid, notes, addNote, toast, pruneReminderOff } = useStore();
   const { clients } = useWork();
   const [panel, setPanel] = useState<"note" | "text" | null>(null);
   const composing = panel === "note";
@@ -380,6 +412,7 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
   const c = clients.find((x) => x.id === id);
   if (!c) return null;
   const logged = notes[c.id] ?? [];
+  const trees = treeInventory(c);
 
   const saveNote = () => {
     const text = draft.trim();
@@ -475,6 +508,34 @@ export function ClientDrawer({ id, onClose }: { id: string; onClose: () => void 
               );
             })}
           </div>
+        </DrawerSection>
+
+        <DrawerSection title="Property Tree Inventory" right={<span className="num text-[11px] text-faint">{trees.length ? `${trees.length} ${trees.length === 1 ? "tree" : "trees"} · filled from approved quotes` : "Fills itself from approved quotes"}</span>}>
+          {trees.length === 0 ? (
+            <p className="rounded-lg bg-canvas/70 px-3.5 py-3 text-[13px] leading-relaxed text-muted ring-1 ring-rail/[0.04]">No trees on file yet. The pins on this client&apos;s first approved quote land here on their own.</p>
+          ) : (
+            <ul className="divide-y divide-line/70 rounded-lg ring-1 ring-rail/[0.07]" data-testid="tree-inventory">
+              {trees.map((t) => {
+                const reminder = t.reprune && !pruneReminderOff.includes(t.workId);
+                return (
+                  <li key={t.key} className="flex items-center gap-2.5 px-3.5 py-2.5">
+                    <PinBadge n={t.n} action={t.action} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-[13px] font-medium leading-tight">{t.label}</p>
+                      <p className="num mt-1 flex items-center gap-1.5 text-xs leading-tight text-muted">
+                        <span className="shrink-0 font-semibold" style={{ color: t.action === "keep" ? "#B91C1C" : t.action === "prune" ? "#1F4D35" : "#B45309" }}>{t.work}</span>
+                        <span className="min-w-0 truncate">· {t.date}</span>
+                        {t.reprune && <span className={cx("shrink-0 rounded-[4px] px-1.5 py-px text-[11px] font-medium", reminder ? "bg-forest/10 text-forest" : "bg-pill/70 text-faint")} data-testid="reprune-badge">{reminder ? `Re-prune due ${t.reprune}` : "Reminder off"}</span>}
+                      </p>
+                    </div>
+                    {t.action !== "remove" && (
+                      <Btn size="xs" onClick={() => openEstimate({ client: c.name, address: c.address, phone: c.phone, line: { desc: `${t.action === "keep" ? "Prune" : "Re-prune"} ${t.label}`, hours: 2.5, price: 950 } })}>Re-quote this tree</Btn>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </DrawerSection>
 
         <DrawerSection title="Activity" right={<span className="num text-[11px] text-faint">{c.items.length + logged.length} {c.items.length + logged.length === 1 ? "event" : "events"}</span>}>

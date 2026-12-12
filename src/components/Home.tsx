@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight } from "lucide-react";
 import { COLLECTED_7D, DAYS, EQUIPMENT, MONTHLY_TREND, SCORE_ROWS, TODAY, WEEKLY_TREND, equipName, hrs, lastName, pct, pct0, usd, type EquipId, type Job, type TrendPoint } from "@/lib/data";
 import { WEEK, boardJobs, openLeads } from "@/lib/insights";
-import { useConflict, useOnsiteMinutes, useStore, useWork } from "@/lib/store";
+import { useConflict, useOnsiteMinutes, useOverruns, useStore, useWork } from "@/lib/store";
 import { backlogOf, kUsd, openDays, readyToSchedule, total, unpaidWork, unsignedQuotes } from "@/lib/work";
 import { Grow, TREND_COLORS, TrendBars } from "./charts";
 import { AnimatedNumber, Btn, CARD, CREW_BG, DrawnCheck, EASE, LiveDot, Rise, Stagger, Tabs, TextAction, cx } from "./ui";
@@ -277,7 +277,8 @@ function NeedsAttention() {
   const leads = openLeads(quotedLeadIds, allLeads);
   const leadValue = leads.reduce((s, l) => s + l.estValue, 0);
   const vance = SCORE_ROWS.find((r) => r.id === "s5")!;
-  const openCount = (conflict ? 1 : 0) + (gap ? 1 : 0) + (leads.length ? 1 : 0) + 1;
+  const overruns = useOverruns();
+  const openCount = overruns.length + (conflict ? 1 : 0) + (gap ? 1 : 0) + (leads.length ? 1 : 0) + 1;
 
   return (
     <Rise label="Needs attention" className={cx(CARD, "flex min-h-0 flex-col")}>
@@ -286,6 +287,15 @@ function NeedsAttention() {
         <span className="num whitespace-nowrap text-xs text-faint">{openCount} open</span>
       </div>
       <ul className="thin-scroll min-h-0 overflow-y-auto border-t border-line">
+        {overruns.map((o) => (
+          <FeedRow
+            key={o.job.id}
+            dot="bg-conflict"
+            title={`${lastName(o.job.customer.name)} over 120% · ${o.hours.toFixed(1)}h of ${hrs(o.job.hours)} quoted`}
+            meta={<><span className="font-medium text-over">Overrun flag · {Math.round(o.ratio * 100)}% of quote</span> · Crew {o.job.crew} · geofence hours</>}
+            action={<Btn size="xs" variant="dark" onClick={() => openJob(o.job.id)}>Open</Btn>}
+          />
+        ))}
         {conflict ? (
           <FeedRow
             dot="bg-conflict"

@@ -100,6 +100,22 @@ export function byJobType() {
     .sort((a, b) => b.margin - a.margin);
 }
 
+/** Finished jobs of the same kind as a scope being priced, for the quote builder's coaching line. */
+const HISTORY: { test: RegExp; noun: string; rows: (r: ScoreRow) => boolean }[] = [
+  { test: /storm|downed|emergency/i, noun: "storm cleanups", rows: (r) => r.type === "Storm cleanup" },
+  { test: /stump|grind/i, noun: "stump jobs", rows: (r) => r.type === "Stump grinding" },
+  { test: /prun|crown|deadwood|trim|clearance|hedge|raise/i, noun: "pruning jobs", rows: (r) => r.type === "Pruning" },
+  { test: /remov|takedown|take down|fell|crane/i, noun: "removals", rows: (r) => /removal/i.test(r.type) },
+];
+
+export function historyFor(scope: string) {
+  const kind = HISTORY.find((h) => h.test.test(scope));
+  if (!kind) return null;
+  const rows = SCORE_ROWS.filter(kind.rows);
+  if (!rows.length) return null;
+  return { noun: rows.length === 1 ? kind.noun.replace(/s$/, "") : kind.noun, jobs: rows.length, margin: marginOf(rows), perHr: perHr(rows) };
+}
+
 export const tightGateRows = () => SCORE_ROWS.filter((r) => r.tag.includes("gate"));
 export const openYardRows = () => SCORE_ROWS.filter((r) => r.tag === "Open yard");
 

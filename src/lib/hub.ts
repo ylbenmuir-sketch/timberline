@@ -33,6 +33,8 @@ export interface HubState {
   paid?: boolean;
   rating?: number;
   posted?: boolean;
+  /** How they chose to pay when they signed. */
+  plan?: "full" | "finance";
 }
 
 export interface HubLine {
@@ -82,6 +84,8 @@ export interface HubData {
   lead?: Lead;
   completedOn?: string;
   photo: PhotoKind;
+  /** The crew's real after photo, when one was taken in the field app. */
+  afterPhotoUrl?: string;
   state: HubState;
 }
 
@@ -91,6 +95,7 @@ export interface HubContext {
   leads: Lead[];
   paidIds: string[];
   hub: Record<string, HubState>;
+  crewField?: Record<string, { afterPhoto?: string }>;
 }
 
 export const leadWorkId = (leadId: string) => leadId.replace("lead-", "LD-10");
@@ -125,7 +130,7 @@ function quoteOffers(q: QuoteState): HubOffer[] {
 
 const SAMPLE_DATE = `${DAYS[3].short}, ${DAYS[3].date}`;
 
-export function resolveHub(rawId: string, { jobs, quotes, leads, paidIds, hub }: HubContext): HubData | null {
+export function resolveHub(rawId: string, { jobs, quotes, leads, paidIds, hub, crewField }: HubContext): HubData | null {
   const id = decodeURIComponent(rawId).toUpperCase();
 
   const lead = id.startsWith("LD-") ? leads.find((l) => leadWorkId(l.id) === id) : undefined;
@@ -167,6 +172,7 @@ export function resolveHub(rawId: string, { jobs, quotes, leads, paidIds, hub }:
       jobId: job.id,
       completedOn: job.completedOn === "Today" ? TODAY.date : job.completedOn,
       photo: job.pins[0]?.kind ?? "generic",
+      afterPhotoUrl: crewField?.[job.id]?.afterPhoto?.startsWith("data:") ? crewField[job.id].afterPhoto : undefined,
       state,
     };
   }
@@ -328,9 +334,9 @@ export const LEAD_URGENCY = [
 export type LeadUrgency = (typeof LEAD_URGENCY)[number]["key"];
 
 export const LEAD_PHOTOS: { key: PhotoKind; label: string }[] = [
-  { key: "oak", label: "Large tree by the house" },
-  { key: "limb", label: "Limb down on the roof" },
-  { key: "pine", label: "Leaning or dead tree" },
+  { key: "oak", label: "By house" },
+  { key: "limb", label: "Limb down" },
+  { key: "pine", label: "Leaning / dead" },
 ];
 
 export interface LeadInput {
@@ -340,6 +346,8 @@ export interface LeadInput {
   need: LeadNeed;
   urgency: LeadUrgency;
   photo: PhotoKind | null;
+  /** The homeowner's own upload, already downscaled. */
+  photoUrl?: string;
 }
 
 /** A homeowner's form submission as an office lead, sized like the usual job of that kind until someone sees the tree. */
@@ -348,23 +356,25 @@ export function leadFromForm(input: LeadInput, n: number): Lead {
   const urgency = LEAD_URGENCY.find((x) => x.key === input.urgency)!;
   const photo = LEAD_PHOTOS.find((p) => p.key === input.photo);
   const name = input.name.trim();
-  const request = `${need.label} · ${urgency.label.toLowerCase()}${photo ? ` · photo attached: ${photo.label.toLowerCase()}` : " · no photo yet"}.`;
+  const request = `${need.label} · ${urgency.label.toLowerCase()}${input.photoUrl ? " · homeowner photo attached" : photo ? ` · photo attached: ${photo.label.toLowerCase()}` : " · no photo yet"}.`;
   return {
     id: `lead-${n}`,
     customer: mkCustomer(name, name.split(/\s+/)[0], input.address.trim(), input.phone.trim() || "No phone on file"),
-    source: "Photo lead form",
+    source: "Website quote form",
     received: "Just now",
     request,
     estValue: need.price,
+    urgency: input.urgency,
+    photoUrl: input.photoUrl,
     propertyId: "p2",
     pin: {
       x: 400,
       y: 130,
       title: need.label,
-      species: photo ? `Homeowner photo · ${photo.label.toLowerCase()}` : "No photo · confirm on site",
+      species: input.photoUrl ? "Homeowner photo · uploaded" : photo ? `Homeowner photo · ${photo.label.toLowerCase()}` : "No photo · confirm on site",
       note: request,
       kind: input.photo ?? "generic",
-      voice: { transcript: "", desc: need.label, detail: `${urgency.label} · from the photo lead form`, price: need.price, hours: need.hours },
+      voice: { transcript: "", desc: need.label, detail: `${urgency.label} · from the website quote form`, price: need.price, hours: need.hours },
     },
   };
 }
@@ -394,5 +404,18 @@ export const MISSED_CALL_TEMPLATE = "Sorry we missed your call — we're likely 
 export const MISSED_CALLS: { who: string; when: string; outcome: string; value: number | null; replied: boolean }[] = [
   { who: "Hal Jennings", when: "Fri 2:14p", outcome: "Replied with photo · leaning Pine over shed", value: 3400, replied: true },
   { who: "Dana Cruz", when: "Thu 10:40a", outcome: "Replied with photo · split Maple, front yard", value: 2800, replied: true },
-  { who: "(865) 555-0147", when: "Wed 4:52p", outcome: "Auto-text sent · no reply yet", value: null, replied: false },
+  { who: "865-555-0147", when: "Wed 4:52p", outcome: "Auto-text sent · no reply yet", value: null, replied: false },
 ];
+
+// ── Pay over time ────────────────────────────────────────────
+
+/** Proposals above this offer monthly payments beside the total. */
+export const FINANCE_MIN = 2500;
+export const FINANCE_MONTHS = 24;
+export const FINANCE_APR = 0.0999;
+
+/** The fixed monthly payment on a 24-month plan at the stated APR. */
+export function monthlyPayment(total: number) {
+  const r = FINANCE_APR / 12;
+  return Math.ceil((total * r) / (1 - (1 + r) ** -FINANCE_MONTHS));
+}

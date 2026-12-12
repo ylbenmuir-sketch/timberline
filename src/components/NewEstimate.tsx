@@ -7,6 +7,8 @@ import { COMPANY, HAZARD_PRESETS, OVERHEAD_RATE, PIN_ACTION, PIN_WOOD, PROPERTIE
 import { DUMP_FEE, calcQuote, type QuoteState } from "@/lib/quote";
 import { useStore } from "@/lib/store";
 import { parseWalkthrough, spotOnPlan } from "@/lib/voice";
+import { historyFor } from "@/lib/insights";
+import { AddressAutocomplete, PhoneInput } from "./inputs";
 import { VoiceBar } from "./VoiceBar";
 import { PinBadge, PinInstruction, YardPlan } from "./YardPlan";
 import { Btn, EASE, Eyebrow, SPRING_SOFT, Scrim, Tabs, cx } from "./ui";
@@ -166,10 +168,11 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 export function NewEstimate({ onClose }: { onClose: () => void }) {
   const { sendQuote, toast, estimateSeed, quotedLeadIds, rules, leads } = useStore();
 
-  const firstLead = estimateSeed ? undefined : leads.find((l) => !quotedLeadIds.includes(l.id));
+  // Opened from the lead inbox it starts on that lead; from a client it starts on that client; otherwise on the newest open lead.
+  const firstLead = estimateSeed?.leadId ? leads.find((l) => l.id === estimateSeed.leadId) : estimateSeed ? undefined : leads.find((l) => !quotedLeadIds.includes(l.id));
   const [pick, setPick] = useState<string>(firstLead?.id ?? "new");
-  const [client, setClient] = useState({ name: estimateSeed?.client ?? "", address: estimateSeed?.address ?? "" });
-  const [rows, setRows] = useState<Row[]>(() => toRows(firstLead ? leadPreset(firstLead) : [QUICK_ADD[0]]));
+  const [client, setClient] = useState({ name: estimateSeed?.client ?? "", address: estimateSeed?.address ?? "", phone: estimateSeed?.phone ?? "" });
+  const [rows, setRows] = useState<Row[]>(() => toRows(firstLead ? leadPreset(firstLead) : estimateSeed?.line ? [estimateSeed.line] : [QUICK_ADD[0]]));
   const [mode, setModeRaw] = useState<Mode>("standard");
   const [tiers, setTiers] = useState<Tier[]>(() => tiersFrom(rows));
   /** The option the homeowner has tapped on the proposal. The margin bar follows it. */
@@ -195,6 +198,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
   const lead = leads.find((l) => l.id === pick);
   const name = lead ? lead.customer.name : client.name.trim();
   const address = lead ? lead.customer.address : client.address.trim();
+  const phone = client.phone.trim() || "No phone on file";
   const first = name.split(/\s+/)[0] || "there";
 
   const property = PROPERTIES[lead?.propertyId ?? "p2"];
@@ -259,7 +263,7 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
       ];
       const h = its.reduce((s, r) => s + r.hours, 0) + extras.reduce((s, u) => s + u.hours, 0);
       return {
-        customer: lead ? lead.customer : mkCustomer(name, first, address, "No phone on file"),
+        customer: lead ? lead.customer : mkCustomer(name, first, address, phone),
         propertyId: lead?.propertyId ?? "p2",
         pins: lead ? [{ ...lead.pin, id: "pin-1", n: 1 }] : [],
         lines,
@@ -292,7 +296,11 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
 
     // Hold the margin the job had before the site got in the way; never aim below a healthy 20%.
     const hold = on.length > 0 && cleanMargin >= HEALTHY;
-    const target = hold ? Math.floor(cleanMargin * 100) / 100 : HEALTHY;
+    // With no site risk in play, a job priced under what this kind of work has been netting is nudged up to match it.
+    const kind = [...items].sort((a, b) => b.price - a.price)[0];
+    const hist = m.total > 0 && kind ? historyFor(`${kind.desc} ${kind.detail}`) : null;
+    const matchHist = !hold && !!hist && hist.margin > HEALTHY;
+    const target = hold ? Math.floor(cleanMargin * 100) / 100 : matchHist ? Math.floor(hist.margin * 1000) / 1000 : HEALTHY;
     const need = m.total > 0 && m.margin < target - 1e-9 ? Math.ceil((cost / (1 - OVERHEAD_RATE - target) - m.total) / 10) * 10 : 0;
     const hourRisks = on.filter((r) => r.hoursPct);
     const cause = [
@@ -300,11 +308,18 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
       subCost ? (extraHrs > 0 ? `${usd(subCost)} crane` : `Crane sub +${usd(subCost)}`) : "",
     ].filter(Boolean).join(" and ");
     const tone: keyof typeof TONES = m.margin >= HEALTHY ? "green" : m.margin >= THIN ? "amber" : "red";
+    // The company's own finished jobs of this kind: what they really netted, after overhead.
+    const past = !hist ? "" : hist.jobs === 1 ? `Your last ${hist.noun} netted ${pct(hist.margin)} (${usd(hist.perHr)}/hr)` : `Your last ${hist.jobs} ${hist.noun} averaged ${pct(hist.margin)} net (${usd(hist.perHr)}/hr)`;
+    /** The coaching line is quoting job history, so it needs the room. */
+    const cited = !!hist && m.total > 0 && !(need > 0 && hold) && !(need === 0 && on.length > 0);
     const nudge =
       m.total <= 0 ? "Add a priced line item to see the margin."
       : need > 0 && hold ? `${cause} · add ${usd(need)} to hold ${pct0(target)}`
+      : need > 0 && hist && matchHist ? `${past} — add ${usd(need)} to match`
+      : need > 0 && hist ? `${past} — add ${usd(need)} to reach ${pct0(HEALTHY)}`
       : need > 0 ? `${TONES[tone].label} at ${pct(m.margin)} · add ${usd(need)} to reach ${pct0(HEALTHY)}`
       : on.length > 0 ? `Site risks priced in · holding ${pct(m.margin)}`
+      : hist ? `${past} · this one holds ${pct(m.margin)}`
       : `Holding ${pct(m.margin)} real net after overhead`;
 
     // Upsell lift: what the add-ons do to the total and the real net, on top of the base quote.
@@ -315,8 +330,8 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
     const lift = up ? { total: up.total, margin: up.margin, profit: up.net - m.net, count: set.length, selected: taken.length > 0 } : null;
 
     const tierMath = tiers.map((t) => ({ key: t.key, m: calcQuote({ ...draft([asItem(t)], true), id: "draft" }) }));
-    return { quote, m, tone, need, nudge, extraHrs, shown, taken, lift, tierMath };
-  }, [rows, tiers, tierPick, mode, risks, offered, ticked, lead, name, first, address, bumped]);
+    return { quote, m, tone, need, nudge, cited, extraHrs, shown, taken, lift, tierMath };
+  }, [rows, tiers, tierPick, mode, risks, offered, ticked, lead, name, first, address, phone, bumped]);
 
   const { m, tone, need, lift } = calc;
   const shownUpsells = calc.shown;
@@ -525,9 +540,10 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                     <span className="text-ink">{lead.customer.address}</span> · {lead.customer.phone} · {lead.source} · {lead.received}
                   </p>
                 ) : (
-                  <div className="mt-2.5 grid grid-cols-2 gap-2">
+                  <div className="mt-2.5 grid grid-cols-[minmax(0,1fr)_140px_minmax(0,1.25fr)] gap-2">
                     <input aria-label="Client name" value={client.name} onChange={(e) => setClient((c) => ({ ...c, name: e.target.value }))} placeholder="Homeowner or business name" className={cx(FIELD, tried && !name && "!ring-2 !ring-conflict/60")} />
-                    <input aria-label="Property address" value={client.address} onChange={(e) => setClient((c) => ({ ...c, address: e.target.value }))} placeholder="Street address, Maryville" className={cx(FIELD, tried && !address && "!ring-2 !ring-conflict/60")} />
+                    <PhoneInput aria-label="Client phone" value={client.phone} onChange={(v) => setClient((c) => ({ ...c, phone: v }))} className={FIELD} />
+                    <AddressAutocomplete aria-label="Property address" value={client.address} onChange={(v) => setClient((c) => ({ ...c, address: v }))} placeholder="Street address, Maryville" className={cx(FIELD, tried && !address && "!ring-2 !ring-conflict/60")} />
                   </div>
                 )}
               </Section>
@@ -670,13 +686,13 @@ export function NewEstimate({ onClose }: { onClose: () => void }) {
                 {lift ? (
                   <p className="shrink-0" data-testid="upsell-lift" title={`With add-ons: ${usd(lift.total)} · ${pct(lift.margin)} net`}>
                     <span className="font-semibold">With add-ons: {lift.profit >= 0 ? "+" : "−"}{usd(Math.abs(lift.profit))} net</span>
-                    <span className="text-white/65"> · {usd(lift.total)} at {pct(lift.margin)}{lift.selected ? ` · ${lift.count} ticked` : ` · if all ${lift.count} taken`}</span>
+                    {!(calc.cited && need > 0) && <span className="text-white/65"> · {usd(lift.total)} at {pct(lift.margin)}{calc.cited ? "" : lift.selected ? ` · ${lift.count} ticked` : ` · if all ${lift.count} taken`}</span>}
                   </p>
                 ) : (
                   <p className="shrink-0 text-white/65">No add-ons offered</p>
                 )}
                 <span className="flex min-w-0 items-center gap-2.5">
-                  <span className={cx("min-w-0 truncate", need > 0 ? "font-medium" : "text-white/65")} aria-live="polite" title={calc.nudge}>{calc.nudge}</span>
+                  <span className={cx("min-w-0 truncate", need > 0 ? "font-medium" : "text-white/65")} aria-live="polite" title={calc.nudge} data-testid="margin-nudge">{calc.nudge}</span>
                   {need > 0 && (
                     <button type="button" onClick={applyNudge} className="h-[22px] shrink-0 rounded-md bg-white px-2 text-xs font-semibold text-ink transition hover:bg-canvas active:scale-[0.97]">
                       Apply +{usd(need)}

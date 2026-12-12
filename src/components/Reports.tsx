@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { Sparkles } from "lucide-react";
-import { COST_SPLIT, CREWS, EQUIPMENT, EQUIP_ROI, FUEL_COST, OVERHEAD_LABEL, OVERHEAD_RATE, SCORE_ROWS, SCORE_WEEK, hrs, pct, rowHealth, usd, type CrewId, type Health, type ScoreRow } from "@/lib/data";
+import { ADDONS, COST_SPLIT, CREWS, EQUIPMENT, EQUIP_ROI, FUEL_COST, OVERHEAD_LABEL, OVERHEAD_RATE, SCORE_ROWS, SCORE_WEEK, hrs, pct, rowHealth, usd, type CrewId, type Health, type ScoreRow } from "@/lib/data";
 import { WEEK, byJobType, crewRows, marginOf, openYardRows, perHr, scoreRowWorkId, sum, tightGateRows } from "@/lib/insights";
 import { useStore, type ReportKey } from "@/lib/store";
+import { AccountingSync } from "./Accounting";
 import { Grow, Tip, TipRow } from "./charts";
 import { CARD, Card, CardHead, Chip, CrewChip, EASE, Eyebrow, HealthBadge, MarginBar, ROW, ROWS, SPRING, StatCard, Tabs, Th, cx } from "./ui";
 
@@ -101,6 +102,9 @@ export function Reports() {
           </motion.div>
         </AnimatePresence>
       </Card>
+
+      <WhereToImprove />
+      <AccountingSync />
 
       {/* Improvement rules */}
       <div className="grid grid-cols-3 gap-4" role="group" aria-label="Improvement rules">
@@ -224,6 +228,51 @@ export function Reports() {
         </table>
       </Card>
     </div>
+  );
+}
+
+/** Three plain sentences off the week's own numbers: the weakest work, where the hours went, and the one pricing move. */
+function WhereToImprove() {
+  const types = [...byJobType()].sort((a, b) => a.perHr - b.perHr);
+  const worst = types[0];
+  const worstRow = SCORE_ROWS.filter((r) => r.type === worst.type).sort((a, b) => a.net - b.net)[0];
+  const tight = tightGateRows();
+  const tightOver = sum(tight, "actualHrs") - sum(tight, "quotedHrs");
+  const tightCrew = tight[0]?.crew ?? "A";
+  const haul = SCORE_ROWS.filter((r) => r.tag === "Wood haul");
+  const haulOver = sum(haul, "actualHrs") - sum(haul, "quotedHrs");
+  const weekOver = WEEK.actual - WEEK.quoted;
+  const buffer = sum(tight, "revenue") * 0.25;
+  const haulLine = ADDONS.find((a) => a.key === "haul")!.price * haul.length;
+  const items = [
+    {
+      head: "Least per crew-hour",
+      body: <><span className="font-semibold text-ink">{worst.type}</span> netted {usd(worst.perHr)} a crew-hour against a week average of {usd(perHr(SCORE_ROWS))}. The {worstRow.customer} job kept {usd(worstRow.net)} of {usd(worstRow.revenue)}.</>,
+    },
+    {
+      head: `What drove the +${hrs(weekOver)} overrun`,
+      body: <><span className="font-semibold text-ink">Crew {tightCrew} behind gates under 48″</span> ran +{hrs(tightOver)} on {tight.length} removals, and the unpriced wood haul at {haul[0]?.customer} added +{hrs(haulOver)} for Crew {haul[0]?.crew}.</>,
+    },
+    {
+      head: "The pricing move for next week",
+      body: <><span className="font-semibold text-ink">Add 25% to every tight-gate removal and price hauling as its own {usd(ADDONS.find((a) => a.key === "haul")!.price)} line.</span> On last week&apos;s jobs that is about +{usd(buffer + haulLine)} of net.</>,
+    },
+  ];
+  return (
+    <Card label="Where to improve this week" className="overflow-hidden">
+      <CardHead title="Where to Improve This Week" meta={`From the ${SCORE_WEEK} scorecard`} className="!min-h-[44px] !py-2" />
+      <ol className="grid grid-cols-3 divide-x divide-line border-t border-line" data-testid="where-to-improve">
+        {items.map((it, i) => (
+          <li key={it.head} className="px-5 py-3.5">
+            <p className="flex items-center gap-2">
+              <span className="num grid size-[18px] shrink-0 place-items-center rounded-[4px] bg-rail text-[11px] font-semibold text-white">{i + 1}</span>
+              <Eyebrow className="!whitespace-normal">{it.head}</Eyebrow>
+            </p>
+            <p className="num mt-2 text-[13px] leading-relaxed text-muted">{it.body}</p>
+          </li>
+        ))}
+      </ol>
+    </Card>
   );
 }
 

@@ -300,7 +300,7 @@ export const HUTCHINS: Customer = {
   first: "Dale",
   address: "412 Quail Hollow Rd",
   city: "Maryville, TN 37803",
-  phone: "(865) 555-0142",
+  phone: "865-555-0142",
 };
 
 export const HUTCHINS_PINS: Pin[] = [
@@ -437,7 +437,7 @@ const std = (wood: string, stump: string, brush: string): JobTask[] => [
 export const INITIAL_JOBS: Job[] = [
   {
     id: "WO-2284",
-    customer: cust("Renee Whitaker", "Renee", "88 Montvale Station Rd", "(865) 555-0177"),
+    customer: cust("Renee Whitaker", "Renee", "88 Montvale Station Rd", "865-555-0177"),
     crew: "A",
     week: "last",
     day: 4,
@@ -480,7 +480,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2286",
-    customer: cust("Gary Hollis", "Gary", "1507 Old Niles Ferry Rd", "(865) 555-0119"),
+    customer: cust("Gary Hollis", "Gary", "1507 Old Niles Ferry Rd", "865-555-0119"),
     crew: "A",
     week: "current",
     day: 0,
@@ -501,10 +501,15 @@ export const INITIAL_JOBS: Job[] = [
     hours: 7,
     status: "onsite",
     onsiteBaseMin: 144,
+    yard: [
+      { n: 1, x: 150, y: 110, label: "Leaning Loblolly Pine", action: "remove", wood: "haul", line: "Remove leaning Loblolly Pine" },
+      { n: 2, x: 330, y: 150, label: "Snapped-top Pine", action: "remove", wood: "leave", line: "Remove snapped-top Pine" },
+      { n: 3, x: 398, y: 96, label: "Dogwood by the fence", action: "keep", wood: "leave" },
+    ],
   },
   {
     id: "WO-2287",
-    customer: cust("Linda Pruitt", "Linda", "230 Sandy Springs Rd", "(865) 555-0163"),
+    customer: cust("Linda Pruitt", "Linda", "230 Sandy Springs Rd", "865-555-0163"),
     crew: "A",
     week: "current",
     day: 1,
@@ -523,7 +528,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2288",
-    customer: cust("Emeka Okafor", "Emeka", "74 Wildwood Springs Ln", "(865) 555-0128"),
+    customer: cust("Emeka Okafor", "Emeka", "74 Wildwood Springs Ln", "865-555-0128"),
     crew: "A",
     week: "current",
     day: 2,
@@ -542,7 +547,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2290",
-    customer: cust("Rob Dunlap", "Rob", "19 Laurel Ridge Ct", "(865) 555-0155"),
+    customer: cust("Rob Dunlap", "Rob", "19 Laurel Ridge Ct", "865-555-0155"),
     crew: "A",
     week: "current",
     day: 4,
@@ -562,7 +567,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2281",
-    customer: cust("Joan Abernathy", "Joan", "305 Court St", "(865) 555-0131"),
+    customer: cust("Joan Abernathy", "Joan", "305 Court St", "865-555-0131"),
     crew: "B",
     week: "current",
     day: 0,
@@ -579,10 +584,15 @@ export const INITIAL_JOBS: Job[] = [
     hours: 5,
     status: "onsite",
     onsiteBaseMin: 108,
+    yard: [
+      ...[96, 176, 256, 336, 416].map((x, i): YardPin => ({ n: i + 1, x, y: 436, label: `Street Maple ${i + 1}`, action: "prune", wood: "haul", line: "Crown raise 6 Red Maples" })),
+      { n: 6, x: 668, y: 436, label: "Street Maple 6", action: "prune", wood: "haul", line: "Crown raise 6 Red Maples" },
+      { n: 7, x: 250, y: 90, label: "Backyard Magnolia", action: "keep", wood: "leave" },
+    ],
   },
   {
     id: "WO-2282",
-    customer: cust("Maria Castellanos", "Maria", "612 Big Springs Rd", "(865) 555-0186"),
+    customer: cust("Maria Castellanos", "Maria", "612 Big Springs Rd", "865-555-0186"),
     crew: "B",
     week: "current",
     day: 1,
@@ -605,7 +615,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2283",
-    customer: cust("Tom Greer", "Tom", "41 Peppermint Hills Dr", "(865) 555-0104"),
+    customer: cust("Tom Greer", "Tom", "41 Peppermint Hills Dr", "865-555-0104"),
     crew: "B",
     week: "current",
     day: 2,
@@ -624,7 +634,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2285",
-    customer: cust("Shirley Tate", "Shirley", "1120 Wilkinson Pike", "(865) 555-0170"),
+    customer: cust("Shirley Tate", "Shirley", "1120 Wilkinson Pike", "865-555-0170"),
     crew: "B",
     week: "current",
     day: 3,
@@ -643,7 +653,7 @@ export const INITIAL_JOBS: Job[] = [
   },
   {
     id: "WO-2289",
-    customer: cust("Pat McAllister", "Pat", "9 Carpenters Grade Rd", "(865) 555-0192"),
+    customer: cust("Pat McAllister", "Pat", "9 Carpenters Grade Rd", "865-555-0192"),
     crew: "B",
     week: "current",
     day: 4,
@@ -737,16 +747,25 @@ export interface Lead {
   estValue: number;
   propertyId: string;
   pin: Omit<Pin, "id" | "n">;
+  urgency?: LeadUrgencyKey;
+  /** When the form was submitted in this browser, for the front-desk wait clock. */
+  receivedAt?: number;
+  /** A photo the homeowner uploaded, downscaled to a small data URL. */
+  photoUrl?: string;
 }
+
+export type LeadUrgencyKey = "emergency" | "week" | "flexible";
+export const URGENCY_LABEL: Record<LeadUrgencyKey, string> = { emergency: "Emergency", week: "This Week", flexible: "Flexible" };
 
 export const LEADS: Lead[] = [
   {
     id: "lead-1",
-    customer: cust("Angela Whitmire", "Angela", "2218 Sevierville Rd", "(865) 555-0148"),
+    customer: cust("Angela Whitmire", "Angela", "2218 Sevierville Rd", "865-555-0148"),
     source: "Google Business Profile",
     received: "2 hrs ago",
     request: "Big hackberry dropped a limb on the fence last night. Want the whole tree gone before it hits the garage.",
     estValue: 2800,
+    urgency: "emergency",
     propertyId: "p2",
     pin: {
       x: 400,
@@ -768,11 +787,12 @@ export const LEADS: Lead[] = [
   },
   {
     id: "lead-2",
-    customer: cust("Curtis Bledsoe", "Curtis", "140 Montvale Station Rd", "(865) 555-0111"),
-    source: "Review referral · Hutchins",
+    customer: cust("Curtis Bledsoe", "Curtis", "140 Montvale Station Rd", "865-555-0111"),
+    source: "Missed-call text-back",
     received: "3 hrs ago",
-    request: "Neighbor said y'all did great work. Two dead pines in the back I need down before winter.",
+    request: "Sorry I missed y'all. Neighbor said you did great work. Two dead pines in the back I need down before winter.",
     estValue: 3400,
+    urgency: "week",
     propertyId: "p3",
     pin: {
       x: 240,
@@ -794,11 +814,12 @@ export const LEADS: Lead[] = [
   },
   {
     id: "lead-3",
-    customer: cust("Priya Raman", "Priya", "67 Sevierville Rd", "(865) 555-0139"),
+    customer: cust("Priya Raman", "Priya", "67 Sevierville Rd", "865-555-0139"),
     source: "Website quote form",
     received: "Yesterday",
     request: "Oak branches are scraping the roof and blocking the gutters. Would like it trimmed back properly.",
     estValue: 1100,
+    urgency: "flexible",
     propertyId: "p2",
     pin: {
       x: 210,
@@ -963,13 +984,14 @@ export type StopId = "whitmire" | "bledsoe" | "raman" | "hutchins";
 export type AreaId = "sevierville" | "montvale";
 
 export interface EstimateVisit {
-  id: StopId;
+  /** A seeded stop, or `lead-<n>` for a visit booked from the front-desk inbox. */
+  id: string;
   day: number;
   time: string;
   client: string;
   what: string;
   address: string;
-  area: AreaId;
+  area?: AreaId;
 }
 
 export const SALES = { name: "Wade", role: "Sales" };
@@ -989,7 +1011,8 @@ const DRIVE: Record<string, number> = {
   "bledsoe-whitmire": 12, "raman-whitmire": 8, "hutchins-whitmire": 15,
   "bledsoe-raman": 11, "bledsoe-hutchins": 14, "hutchins-raman": 12,
 };
-export const driveMin = (a: StopId | "shop", b: StopId | "shop") => (a === b ? 0 : (DRIVE[`${a}-${b}`] ?? DRIVE[`${b}-${a}`]));
+/** Stops booked from the inbox have no measured leg yet: assume a typical in-town hop. */
+export const driveMin = (a: string, b: string) => (a === b ? 0 : (DRIVE[`${a}-${b}`] ?? DRIVE[`${b}-${a}`] ?? 9));
 
 const clock = (t: string) => {
   const m = /(\d+):(\d+)([ap])/.exec(t);
@@ -1010,7 +1033,7 @@ export function windshield(visits: EstimateVisit[]) {
 }
 
 /** The same four walkthroughs with each corridor run as one trip. */
-export const TIGHT_ROUTE: Record<StopId, { day: number; time: string }> = {
+export const TIGHT_ROUTE: Record<string, { day: number; time: string }> = {
   raman: { day: 0, time: "9:30a" },
   whitmire: { day: 0, time: "10:45a" },
   bledsoe: { day: 1, time: "10:00a" },
@@ -1043,12 +1066,12 @@ export const STORM_PRIORITY: Record<StormPriority, { label: string; short: strin
 };
 
 export const STORM_CALLS: StormCall[] = [
-  { id: "SC-1", priority: 1, title: "Oak limb through garage roof", address: "412 Montvale Rd", caller: "Denise Farrow", phone: "(865) 555-0119", called: "6:42a", iron: ["bucket", "chipper"], hours: 4, price: 3400 },
-  { id: "SC-2", priority: 2, title: "Uprooted maple blocking driveway", address: "88 Tuckaleechee Pike", caller: "Glenn Sutton", phone: "(865) 555-0163", called: "6:55a", iron: ["chipper", "skid"], hours: 3, price: 1900 },
-  { id: "SC-3", priority: 1, title: "Pine on back porch", address: "205 Cedar St", caller: "Marcus Hale", phone: "(865) 555-0186", called: "7:10a", iron: ["spider", "chipper"], hours: 3.5, price: 2900 },
-  { id: "SC-4", priority: 3, title: "Split poplar leaning over drop", address: "1904 Old Niles Ferry", caller: "Travis Boone", phone: "(865) 555-0128", called: "7:24a", iron: ["bucket", "chipper"], hours: 3, price: 2100 },
-  { id: "SC-5", priority: 2, title: "Hackberry down across shared road", address: "730 Wilkinson Pike", caller: "Ruth Calloway", phone: "(865) 555-0154", called: "7:31a", iron: ["chipper", "skid"], hours: 2.5, price: 1600 },
-  { id: "SC-6", priority: 3, title: "Hanging limb over the fence line", address: "31 Sandy Springs Rd", caller: "Evelyn Marsh", phone: "(865) 555-0191", called: "7:48a", iron: ["bucket"], hours: 2, price: 950 },
+  { id: "SC-1", priority: 1, title: "Oak limb through garage roof", address: "412 Montvale Rd", caller: "Denise Farrow", phone: "865-555-0119", called: "6:42a", iron: ["bucket", "chipper"], hours: 4, price: 3400 },
+  { id: "SC-2", priority: 2, title: "Uprooted maple blocking driveway", address: "88 Tuckaleechee Pike", caller: "Glenn Sutton", phone: "865-555-0163", called: "6:55a", iron: ["chipper", "skid"], hours: 3, price: 1900 },
+  { id: "SC-3", priority: 1, title: "Pine on back porch", address: "205 Cedar St", caller: "Marcus Hale", phone: "865-555-0186", called: "7:10a", iron: ["spider", "chipper"], hours: 3.5, price: 2900 },
+  { id: "SC-4", priority: 3, title: "Split poplar leaning over drop", address: "1904 Old Niles Ferry", caller: "Travis Boone", phone: "865-555-0128", called: "7:24a", iron: ["bucket", "chipper"], hours: 3, price: 2100 },
+  { id: "SC-5", priority: 2, title: "Hackberry down across shared road", address: "730 Wilkinson Pike", caller: "Ruth Calloway", phone: "865-555-0154", called: "7:31a", iron: ["chipper", "skid"], hours: 2.5, price: 1600 },
+  { id: "SC-6", priority: 3, title: "Hanging limb over the fence line", address: "31 Sandy Springs Rd", caller: "Evelyn Marsh", phone: "865-555-0191", called: "7:48a", iron: ["bucket"], hours: 2, price: 950 },
 ];
 
 /** Hazard first, then first come first served. Their place in this list is the number the caller is told. */
@@ -1086,16 +1109,16 @@ export const HAZARD_PRESETS: HazardTag[] = [
 
 /** Keyed by the customer string used on ScoreRow / PastInvoice. */
 export const CLIENT_BOOK: Record<string, { name: string; address: string; phone: string; tags: HazardTag[] }> = {
-  Whitlock: { name: "Earl Whitlock", address: "1840 Morganton Rd", phone: "(865) 555-0107", tags: [gate(36), power("Primary", "Along rear lot line"), drop("Street side · cone the lane")] },
-  Sandoval: { name: "Luis Sandoval", address: "226 Clydesdale St", phone: "(865) 555-0134", tags: [gate(42), septic("Back right"), drop("Driveway apron")] },
-  Brantley: { name: "Karen Brantley", address: "73 Ridgecrest Dr", phone: "(865) 555-0181", tags: [openYard()] },
-  Kessler: { name: "Jim Kessler", address: "508 Cedar Park Dr", phone: "(865) 555-0125", tags: [openYard()] },
-  Vance: { name: "Walt Vance", address: "3310 Old Knoxville Hwy", phone: "(865) 555-0196", tags: [gate(60), septic("Behind the shop"), drop("Long carry to the road")] },
-  Lindqvist: { name: "Ana Lindqvist", address: "14 Heritage Crossing", phone: "(865) 555-0112", tags: [openYard("Corner lot")] },
-  Okonkwo: { name: "Chidi Okonkwo", address: "902 Amerine Rd", phone: "(865) 555-0143", tags: [openYard("Curb side")] },
-  "Fairbanks HOA": { name: "Fairbanks HOA", address: "1 Fairbanks Commons Dr", phone: "(865) 555-0102", tags: [power("Service", "Behind the entrance Elm"), drop("Clubhouse lot")] },
-  Tillery: { name: "Brenda Tillery", address: "61 Blockhouse Rd", phone: "(865) 555-0150", tags: [gate(48), drop("Gravel pad by the barn")] },
-  "Harlan Pickett": { name: "Harlan Pickett", address: "2705 Louisville Rd", phone: "(865) 555-0168", tags: [power("Primary", "Along the road frontage"), drop("Crane sets up in the driveway")] },
+  Whitlock: { name: "Earl Whitlock", address: "1840 Morganton Rd", phone: "865-555-0107", tags: [gate(36), power("Primary", "Along rear lot line"), drop("Street side · cone the lane")] },
+  Sandoval: { name: "Luis Sandoval", address: "226 Clydesdale St", phone: "865-555-0134", tags: [gate(42), septic("Back right"), drop("Driveway apron")] },
+  Brantley: { name: "Karen Brantley", address: "73 Ridgecrest Dr", phone: "865-555-0181", tags: [openYard()] },
+  Kessler: { name: "Jim Kessler", address: "508 Cedar Park Dr", phone: "865-555-0125", tags: [openYard()] },
+  Vance: { name: "Walt Vance", address: "3310 Old Knoxville Hwy", phone: "865-555-0196", tags: [gate(60), septic("Behind the shop"), drop("Long carry to the road")] },
+  Lindqvist: { name: "Ana Lindqvist", address: "14 Heritage Crossing", phone: "865-555-0112", tags: [openYard("Corner lot")] },
+  Okonkwo: { name: "Chidi Okonkwo", address: "902 Amerine Rd", phone: "865-555-0143", tags: [openYard("Curb side")] },
+  "Fairbanks HOA": { name: "Fairbanks HOA", address: "1 Fairbanks Commons Dr", phone: "865-555-0102", tags: [power("Service", "Behind the entrance Elm"), drop("Clubhouse lot")] },
+  Tillery: { name: "Brenda Tillery", address: "61 Blockhouse Rd", phone: "865-555-0150", tags: [gate(48), drop("Gravel pad by the barn")] },
+  "Harlan Pickett": { name: "Harlan Pickett", address: "2705 Louisville Rd", phone: "865-555-0168", tags: [power("Primary", "Along the road frontage"), drop("Crane sets up in the driveway")] },
 };
 
 /**
@@ -1104,11 +1127,11 @@ export const CLIENT_BOOK: Record<string, { name: string; address: string; phone:
  */
 const SITE_TAGS: Record<string, HazardTag[]> = {
   "Renee Whitaker": [gate(60), septic("Back right"), drop("Driveway apron")],
-  "Gary Hollis": [openYard()],
+  "Gary Hollis": [gate(48), power("Service", "Overhead · along the rear lot line"), septic("Left of drive"), drop("Front lawn")],
   "Linda Pruitt": [gate(60), power("Service", "House corner, east side"), drop("Driveway apron")],
   "Emeka Okafor": [openYard("Long driveway")],
   "Rob Dunlap": [openYard("Crane pad in driveway")],
-  "Joan Abernathy": [openYard("Curb side")],
+  "Joan Abernathy": [power("Service", "Overhead · crosses the street trees"), drop("Curb side · cone the lane")],
   "Maria Castellanos": [pool("Pool behind the patio · fence panel lifts out"), drop("Side yard")],
   "Tom Greer": [power("Service", "Runs behind the hedge"), drop("Driveway")],
   "Shirley Tate": [openYard()],

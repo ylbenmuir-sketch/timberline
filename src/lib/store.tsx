@@ -1,11 +1,15 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { ESTIMATE_VISITS, INITIAL_BLOCKS, INITIAL_JOBS, LEADS, STORM_CALLS, STORM_PRIORITY, TIGHT_ROUTE, TODAY, mkCustomer, usd, type CrewId, type EquipId, type EstimateVisit, type HazardTag, type IronBlock, type Job, type Lead, type StormCall } from "./data";
-import { MISSED_CALL_TEMPLATE, leadFromForm, quoteForLead, signQuote, type Feedback, type HubData, type HubOffer, type HubState, type LeadInput } from "./hub";
+import { DAYS, ESTIMATE_VISITS, STORM_PRIORITY, TIGHT_ROUTE, TODAY, URGENCY_LABEL, clockOf, dayRoute, mkCustomer, slug, usd, type CrewId, type EquipId, type EstimateVisit, type HazardTag, type IronBlock, type Job, type Lead, type StormCall } from "./data";
+import { isOverrun, reduceCrew, type CrewAction, type CrewField } from "./crew";
+import { leadFromForm, quoteForLead, signQuote, type Feedback, type HubData, type HubOffer, type HubState, type LeadInput } from "./hub";
 import { boardJobs, describeFix, findConflicts, suggestFix } from "./insights";
-import { blankQuote, calcQuote, quoteFromLead, seedQuotes, type QuoteState } from "./quote";
+import { getPersist, getServerPersist, nextCount, resetPersist, setter, subscribePersist, updatePersist, type ClientNote, type LeadContact, type ResolvedFix, type SlotFill } from "./persist";
+import { blankQuote, calcQuote, quoteFromLead, type QuoteState } from "./quote";
 import { buildClients, buildWork, type WorkFilter } from "./work";
+
+export type { ClientNote, LeadContact, ResolvedFix, SlotFill } from "./persist";
 
 export type Mode = "owner" | "crew";
 export type View = "home" | "clients" | "schedule" | "jobs" | "reports" | "growth";
@@ -22,13 +26,6 @@ export interface Intent {
   fillSlot?: { crew: CrewId; day: number };
 }
 
-export interface ResolvedFix {
-  crew: CrewId;
-  from: number;
-  to: number;
-  text: string;
-}
-
 export type DrawerState = { type: "job"; id: string; nudge?: boolean } | { type: "client"; id: string } | null;
 
 export interface EstimateInput {
@@ -41,30 +38,17 @@ export interface EstimateInput {
 }
 
 export interface EstimateSeed {
-  client: string;
-  address: string;
-  phone: string;
-}
-
-export interface ClientNote {
-  id: number;
-  text: string;
-  /** An office note, a text message sent to the client, or a message the homeowner sent from their client link. */
-  kind: "note" | "text" | "reply";
-  /** Overrides the timeline heading, e.g. "Quote nudge 1/2". */
-  label?: string;
+  client?: string;
+  address?: string;
+  phone?: string;
+  /** Open the builder on this lead. */
+  leadId?: string;
+  /** Start from this one line instead of the default scope, e.g. a re-quote of one tree. */
+  line?: { desc: string; hours: number; price: number };
 }
 
 /** A homeowner gets at most this many follow-ups on one unsigned quote. */
 export const NUDGE_CAP = 2;
-
-/** The last open crew-day that was filled from the board. */
-export interface SlotFill {
-  crew: CrewId;
-  day: number;
-  jobId: string;
-  client: string;
-}
 
 interface Toast {
   id: number;
@@ -162,10 +146,31 @@ interface Store {
   /** Open leads: the seeded ones plus anything submitted through the photo lead form, newest first. */
   leads: Lead[];
   addLead: (input: LeadInput) => Lead;
+  /** What the front desk has done with each lead from the inbox. */
+  leadContact: Record<string, LeadContact>;
+  /** Send the prefilled text-back and mark the lead contacted. Returns the text. */
+  textBackLead: (lead: Lead) => string;
+  /** Put a walkthrough for this lead on Wade's row. Returns the slot, e.g. "Tue 10:30a". */
+  bookVisit: (lead: Lead) => string;
+
+  /** Field app: what the crews have logged, the signal toggle and the offline queue. */
+  crewField: Record<string, CrewField>;
+  crewOnline: boolean;
+  crewQueue: CrewAction[];
+  /** The board as the crew's phone sees it: office state with any queued offline updates applied on top. */
+  crewView: { jobs: Job[]; crewField: Record<string, CrewField> };
+  /** Log a field update: straight to the office when online, queued when not. */
+  crewAct: (a: CrewAction) => void;
+  /** Flip the signal. Going online flushes the queue and returns how many updates synced. */
+  setCrewOnline: (on: boolean) => number;
+
+  qbo: { lastSync: string; syncedIds: string[] };
+  /** Push these paid invoices to QuickBooks and stamp the sync time. */
+  syncQbo: (ids: string[]) => void;
 
   /** What each homeowner has done on their client link, keyed by HubData.key. */
   hub: Record<string, HubState>;
-  hubSign: (d: HubData, signature: string, pick: { addons: HubOffer[]; tier?: string; total: number }) => void;
+  hubSign: (d: HubData, signature: string, pick: { addons: HubOffer[]; tier?: string; total: number; plan?: HubState["plan"] }) => void;
   hubReply: (d: HubData, text: string) => void;
   hubPay: (d: HubData) => void;
   /** Record a star rating. Under four stars it goes to the owner, never to Google. */
@@ -189,7 +194,10 @@ const Ctx = createContext<Store | null>(null);
 /** Remounting the inner provider is the whole reset: every piece of demo state lives in it. */
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [epoch, setEpoch] = useState(0);
-  const reset = useCallback(() => setEpoch((n) => n + 1), []);
+  const reset = useCallback(() => {
+    resetPersist();
+    setEpoch((n) => n + 1);
+  }, []);
   return (
     <StoreState key={epoch} onReset={reset}>
       {children}
@@ -197,52 +205,50 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 }
 
+const setNotes = setter("notes");
+const setNudges = setter("nudges");
+const setPruneReminderOff = setter("pruneReminderOff");
+const setQuotes = setter("quotes");
+const setJobs = setter("jobs");
+const setResolvedFix = setter("resolvedFix");
+const setPaidIds = setter("paidIds");
+const setRemindedIds = setter("remindedIds");
+const setInvoicedIds = setter("invoicedIds");
+const setSlotFill = setter("slotFill");
+const setRules = setter("rules");
+const setReviewsQueued = setter("reviewsQueued");
+const setBlocks = setter("blocks");
+const setVisits = setter("visits");
+const setRouteTightened = setter("routeTightened");
+const setStormMode = setter("stormMode");
+const setStormCalls = setter("stormCalls");
+const setLeads = setter("leads");
+const setLeadContact = setter("leadContact");
+const setHub = setter("hub");
+const setFeedback = setter("feedback");
+const setMissedCallRaw = setter("missedCall");
+const setQbo = setter("qbo");
+
 function StoreState({ children, onReset }: { children: ReactNode; onReset: () => void }) {
   const [mode, setMode] = useState<Mode>("owner");
   const [nav, setNav] = useState<{ view: View; intent: Intent | null; key: number }>({ view: "home", intent: null, key: 0 });
   const [drawer, setDrawer] = useState<DrawerState>(null);
   const [estimateOpen, setEstimateOpenRaw] = useState(false);
   const [estimateSeed, setEstimateSeed] = useState<EstimateSeed | null>(null);
-  const [notes, setNotes] = useState<Record<string, ClientNote[]>>({});
-  const [nudges, setNudges] = useState<Record<string, number>>({});
-  const nudgesRef = useRef(nudges);
-  const [pruneReminderOff, setPruneReminderOff] = useState<string[]>([]);
-  const [quotes, setQuotes] = useState<QuoteState[]>(seedQuotes);
+  const p = useSyncExternalStore(subscribePersist, getPersist, getServerPersist);
+  const { notes, nudges, pruneReminderOff, quotes, jobs, resolvedFix, paidIds, remindedIds, invoicedIds, slotFill, rules, reviewsQueued, blocks, visits, routeTightened, stormMode, stormCalls, leads, leadContact, hub, feedback, missedCall, crewField, crewOnline, crewQueue, qbo } = p;
   const [activeQuoteId, setActiveQuoteId] = useState("Q-1047");
-  const [jobs, setJobs] = useState<Job[]>(INITIAL_JOBS);
   const [crewJobId, setCrewJobId] = useState<string | null>(null);
-  const [resolvedFix, setResolvedFix] = useState<ResolvedFix | null>(null);
-  const [paidIds, setPaidIds] = useState<string[]>([]);
-  const [remindedIds, setRemindedIds] = useState<string[]>([]);
-  const [invoicedIds, setInvoicedIds] = useState<string[]>([]);
-  const [slotFill, setSlotFill] = useState<SlotFill | null>(null);
-  // The tight-gate buffer and the high-margin lead flag ship switched on.
-  const [rules, setRules] = useState<string[]>(["gate", "best"]);
-  const [reviewsQueued, setReviewsQueued] = useState(0);
-  const [blocks, setBlocks] = useState<IronBlock[]>(INITIAL_BLOCKS);
-  const [visits, setVisits] = useState<EstimateVisit[]>(ESTIMATE_VISITS);
-  const [routeTightened, setRouteTightened] = useState(false);
-  const [stormMode, setStormMode] = useState(false);
-  const [stormCalls, setStormCalls] = useState<StormCall[]>(STORM_CALLS);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [leads, setLeads] = useState<Lead[]>(LEADS);
-  const [hub, setHub] = useState<Record<string, HubState>>({});
-  const hubRef = useRef(hub);
-  const [feedback, setFeedback] = useState<Feedback[]>([]);
-  const [missedCall, setMissedCallRaw] = useState({ on: true, template: MISSED_CALL_TEMPLATE });
-  const counter = useRef({ wo: 2291, toast: 0, quote: 0, note: 0, storm: STORM_CALLS.length, lead: LEADS.length });
-  const jobsRef = useRef(jobs);
+  const toastSeq = useRef(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => {
-    jobsRef.current = jobs;
-  }, [jobs]);
   useEffect(() => {
     const t = timers.current;
     return () => t.forEach(clearTimeout);
   }, []);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
-    const id = ++counter.current.toast;
+    const id = ++toastSeq.current;
     setToasts((t) => [...t.slice(-2), { id, text, tone }]);
     timers.current.push(setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4200));
   }, []);
@@ -275,14 +281,13 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
     setEstimateOpenRaw(true);
   }, []);
   const addNote = useCallback((clientId: string, text: string, kind: ClientNote["kind"] = "note", label?: string) => {
-    const id = ++counter.current.note;
+    const id = nextCount("note");
     setNotes((n) => ({ ...n, [clientId]: [{ id, text, kind, label }, ...(n[clientId] ?? [])] }));
   }, []);
   const sendNudge = useCallback((quoteId: string) => {
-    const sent = nudgesRef.current[quoteId] ?? 0;
+    const sent = getPersist().nudges[quoteId] ?? 0;
     if (sent >= NUDGE_CAP) return 0;
-    nudgesRef.current = { ...nudgesRef.current, [quoteId]: sent + 1 };
-    setNudges(nudgesRef.current);
+    setNudges((n) => ({ ...n, [quoteId]: sent + 1 }));
     return sent + 1;
   }, []);
   const togglePruneReminder = useCallback((id: string) => setPruneReminderOff((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id])), []);
@@ -291,13 +296,13 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   const openQuote = useCallback((id: string) => setActiveQuoteId(id), []);
 
   const newQuote = useCallback(() => {
-    const q = blankQuote(++counter.current.quote);
+    const q = blankQuote(nextCount("quote"));
     setQuotes((qs) => [...qs, q]);
     setActiveQuoteId(q.id);
   }, []);
 
   const addEstimate = useCallback((input: EstimateInput) => {
-    const id = `Q-${1047 + ++counter.current.quote}`;
+    const id = `Q-${1047 + nextCount("quote")}`;
     // No yard walk yet: hours are projected from the usual revenue per crew-hour.
     const hours = Math.max(1, Math.round((input.value / 450) * 2) / 2);
     const q: QuoteState = {
@@ -317,7 +322,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   }, []);
 
   const sendQuote = useCallback((draft: Omit<QuoteState, "id">) => {
-    const id = `Q-${1047 + ++counter.current.quote}`;
+    const id = `Q-${1047 + nextCount("quote")}`;
     setQuotes((qs) => [...qs, { ...draft, id, sent: `Sent ${TODAY.date} · not opened`, created: "Today" }]);
     return id;
   }, []);
@@ -326,7 +331,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
     (lead: Lead) => {
       const existing = quotes.find((q) => q.leadId === lead.id);
       if (existing) return existing.id;
-      const q = quoteFromLead(lead, ++counter.current.quote);
+      const q = quoteFromLead(lead, nextCount("quote"));
       const v = lead.pin.voice;
       if (v) {
         q.lines = [{ id: "line-1", pinId: "pin-1", pinN: 1, desc: v.desc, detail: v.detail, price: v.price, hours: v.hours }];
@@ -347,7 +352,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       if (existing) {
         setActiveQuoteId(existing.id);
       } else {
-        const q = quoteFromLead(lead, ++counter.current.quote);
+        const q = quoteFromLead(lead, nextCount("quote"));
         setQuotes((qs) => [...qs, q]);
         setActiveQuoteId(q.id);
       }
@@ -382,7 +387,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   const makeJob = useCallback(
     (quote: QuoteState, slot?: { crew: CrewId; day: number }): Job => {
       const m = calcQuote(quote);
-      const id = `WO-${counter.current.wo++}`;
+      const id = `WO-${nextCount("wo")}`;
       const equipment: EquipId[] = m.equipment.map((e) => e.id);
       const board = boardJobs(jobs);
       const baseline = findConflicts(board, blocks).length;
@@ -453,7 +458,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       // Simulate the truck crossing the job geofence a few seconds later.
       timers.current.push(
         setTimeout(() => {
-          const j = jobsRef.current.find((x) => x.id === id);
+          const j = getPersist().jobs.find((x) => x.id === id);
           if (j?.status !== "enroute") return;
           setJobs((js) => js.map((x) => (x.id === id ? { ...x, status: "onsite", onsiteAt: Date.now() } : x)));
           toast("Geofence crossed. Clock started automatically.");
@@ -488,11 +493,17 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
 
   const tightenRoute = useCallback((on: boolean) => {
     setRouteTightened(on);
-    setVisits(on ? ESTIMATE_VISITS.map((v) => ({ ...v, ...TIGHT_ROUTE[v.id] })) : ESTIMATE_VISITS);
+    // Walkthroughs booked from the inbox keep their slot; only the seeded stops regroup.
+    setVisits((vs) =>
+      vs.map((v) => {
+        const booked = ESTIMATE_VISITS.find((x) => x.id === v.id);
+        return on ? { ...v, ...TIGHT_ROUTE[v.id] } : booked ? { ...v, day: booked.day, time: booked.time } : v;
+      }),
+    );
   }, []);
 
   const logStormCall = useCallback((call: Pick<StormCall, "priority" | "title" | "address" | "caller" | "phone">) => {
-    const id = `SC-${++counter.current.storm}`;
+    const id = `SC-${nextCount("storm")}`;
     // Sized like the calls already in the queue at that hazard level, until someone sees the tree.
     const size = { 1: { hours: 3.5, price: 3000 }, 2: { hours: 3, price: 1800 }, 3: { hours: 2.5, price: 1500 } }[call.priority];
     setStormCalls((cs) => [...cs, { ...call, ...size, id, called: "Just now", iron: call.priority === 2 ? ["chipper", "skid"] : ["bucket", "chipper"] }]);
@@ -502,7 +513,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
     (id: string, crew: CrewId, iron: EquipId[]): Job | null => {
       const call = stormCalls.find((c) => c.id === id);
       if (!call || call.dispatched) return null;
-      const jobId = `WO-${counter.current.wo++}`;
+      const jobId = `WO-${nextCount("wo")}`;
       const job: Job = {
         id: jobId,
         customer: mkCustomer(call.caller, call.caller.split(" ")[0], call.address, call.phone),
@@ -536,37 +547,34 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   // ── Homeowner client link + growth ──
 
   const addLead = useCallback((input: LeadInput) => {
-    const lead = leadFromForm(input, ++counter.current.lead);
+    const lead = { ...leadFromForm(input, nextCount("lead")), receivedAt: Date.now() };
     setLeads((ls) => [lead, ...ls]);
     return lead;
   }, []);
 
-  const patchHub = useCallback((key: string, patch: Partial<HubState>) => {
-    hubRef.current = { ...hubRef.current, [key]: { ...hubRef.current[key], ...patch } };
-    setHub(hubRef.current);
-  }, []);
+  const patchHub = useCallback((key: string, patch: Partial<HubState>) => setHub((h) => ({ ...h, [key]: { ...h[key], ...patch } })), []);
 
   const hubSign = useCallback(
-    (d: HubData, signature: string, pick: { addons: HubOffer[]; tier?: string; total: number }) => {
+    (d: HubData, signature: string, pick: { addons: HubOffer[]; tier?: string; total: number; plan?: HubState["plan"] }) => {
       if (!d.jobId) {
         const existing = d.quoteId;
         if (existing) setQuotes((qs) => qs.map((q) => (q.id === existing ? signQuote(q, pick) : q)));
         else if (d.lead) {
-          const q = signQuote(quoteForLead(d.lead, ++counter.current.quote), pick);
+          const q = signQuote(quoteForLead(d.lead, nextCount("quote")), pick);
           setQuotes((qs) => [...qs, q]);
           // The lead row is gone now; keep an open drawer on the estimate it became.
           setDrawer((dr) => (dr?.type === "job" && dr.id === d.key ? { type: "job", id: q.id } : dr));
         }
       }
-      patchHub(d.key, { signedBy: signature, addons: pick.addons });
-      addNote(d.clientId, `Approved and signed by ${signature} · ${usd(pick.total)}${pick.addons.length ? ` · added ${pick.addons.map((a) => a.label).join(", ")}` : ""}`, "note", "Proposal signed · client link");
+      patchHub(d.key, { signedBy: signature, addons: pick.addons, plan: pick.plan });
+      addNote(d.clientId, `Approved and signed by ${signature} · ${usd(pick.total)}${pick.addons.length ? ` · added ${pick.addons.map((a) => a.label).join(", ")}` : ""}${pick.plan === "finance" ? " · chose pay over time, 24 mos" : ""}`, "note", "Proposal signed · client link");
     },
     [patchHub, addNote],
   );
 
   const hubReply = useCallback(
     (d: HubData, text: string) => {
-      patchHub(d.key, { replies: [...(hubRef.current[d.key]?.replies ?? []), text] });
+      patchHub(d.key, { replies: [...(getPersist().hub[d.key]?.replies ?? []), text] });
       addNote(d.clientId, text, "reply");
     },
     [patchHub, addNote],
@@ -586,7 +594,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
 
   const hubRate = useCallback(
     (d: HubData, rating: number) => {
-      const before = hubRef.current[d.key]?.rating;
+      const before = getPersist().hub[d.key]?.rating;
       patchHub(d.key, { rating, posted: false });
       setFeedback((f) => [{ key: d.key, clientId: d.clientId, client: d.client, job: d.title, crew: d.crew, rating, text: "", posted: false, photo: d.photo }, ...f.filter((x) => x.key !== d.key)]);
       if (rating < 4 && !(before && before < 4)) addNote(d.clientId, `${rating}-star rating kept private · owner follow-up today`, "note", "Private feedback");
@@ -606,6 +614,61 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
 
   const setMissedCall = useCallback((patch: Partial<{ on: boolean; template: string }>) => setMissedCallRaw((m) => ({ ...m, ...patch })), []);
 
+  // ── Front desk lead inbox ──
+
+  const textBackLead = useCallback(
+    (lead: Lead) => {
+      const when = lead.urgency === "emergency" ? "today" : lead.urgency === "flexible" ? "in the next few days" : "this week";
+      const text = `Hi ${lead.customer.first}, Ridgeway Tree & Land here. We got your request about the ${lead.pin.title.toLowerCase()} at ${lead.customer.address}. Wade can come take a look ${when}. What time works best?`;
+      setLeadContact((c) => ({ ...c, [lead.id]: { ...c[lead.id], status: c[lead.id]?.status ?? "contacted", text } }));
+      addNote(slug(lead.customer.name), text, "text", `Lead text-back · ${URGENCY_LABEL[lead.urgency ?? "week"]}`);
+      return text;
+    },
+    [addNote],
+  );
+
+  const bookVisit = useCallback((lead: Lead) => {
+    const now = getPersist();
+    const already = now.visits.find((v) => v.id === lead.id || v.client === lead.customer.name);
+    let visit = already;
+    if (!visit) {
+      // Emergencies go on today's route; everything else takes the next day with room.
+      const from = lead.urgency === "emergency" ? TODAY.dayIndex : TODAY.dayIndex + 1;
+      const day = [0, 1, 2, 3, 4].filter((d) => d >= from).find((d) => now.visits.filter((v) => v.day === d).length < 3) ?? 4;
+      const stops = dayRoute(now.visits, day);
+      const after = stops.length ? clockOf(stops[stops.length - 1].time) + 90 : 9 * 60;
+      const mins = Math.max(after, day === TODAY.dayIndex ? 15 * 60 + 30 : 0);
+      const h = Math.floor(mins / 60);
+      const time = `${((h + 11) % 12) + 1}:${String(mins % 60).padStart(2, "0")}${h >= 12 ? "p" : "a"}`;
+      visit = { id: lead.id, day, time, client: lead.customer.name, what: lead.pin.title, address: lead.customer.address };
+      const added = visit;
+      setVisits((vs) => [...vs, added]);
+    }
+    const slot = `${DAYS[visit.day].short} ${visit.time}`;
+    setLeadContact((c) => ({ ...c, [lead.id]: { ...c[lead.id], status: "booked", visit: slot } }));
+    return slot;
+  }, []);
+
+  // ── Crew field app ──
+
+  const crewAct = useCallback((a: CrewAction) => updatePersist((s) => (s.crewOnline ? reduceCrew(s, a) : { ...s, crewQueue: [...s.crewQueue, a] })), []);
+
+  const setCrewOnline = useCallback((on: boolean) => {
+    const queued = getPersist().crewQueue.length;
+    updatePersist((s) => (on ? { ...s.crewQueue.reduce(reduceCrew, s), crewOnline: true, crewQueue: [] } : { ...s, crewOnline: false }));
+    return on ? queued : 0;
+  }, []);
+
+  const crewView = useMemo(() => {
+    const v = p.crewQueue.reduce(reduceCrew, p);
+    return { jobs: v.jobs, crewField: v.crewField };
+  }, [p]);
+
+  const syncQbo = useCallback((ids: string[]) => {
+    const at = new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    setQbo((q) => ({ lastSync: `today ${at}`, syncedIds: [...new Set([...q.syncedIds, ...ids])] }));
+  }, []);
+
   const toggleRule = useCallback((id: string) => setRules((r) => (r.includes(id) ? r.filter((x) => x !== id) : [...r, id])), []);
 
   const value = useMemo<Store>(
@@ -616,14 +679,14 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       jobs, toggleTask, swapDays, resolvedFix, setResolvedFix, onMyWay, finishJob, crewJobId, openCrewJob, enterCrew,
       paidIds, remindedIds, markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, setStormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
-      leads, addLead, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
+      leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
       reviewsQueued, toasts, toast, resetDemo: onReset,
     }),
     [mode, nav, go, drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill, quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote, jobs,
       toggleTask, swapDays, resolvedFix, onMyWay, finishJob, crewJobId, openCrewJob, enterCrew, paidIds, remindedIds,
       markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule, reviewsQueued, toasts, toast, onReset,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
-      leads, addLead, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall],
+      leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -680,14 +743,37 @@ const subscribe = (cb: () => void) => {
 const getNow = () => Math.floor(Date.now() / 1000);
 const getServerNow = () => 0;
 
-/** Minutes a job has been inside its geofence. */
-export function useOnsiteMinutes(job: Job | undefined): number {
-  const now = useSyncExternalStore(subscribe, getNow, getServerNow);
-  if (!job) return 0;
+const minutesOn = (job: Job, now: number) => {
   if (job.onsiteAt) return now ? Math.max(0, Math.floor((now * 1000 - job.onsiteAt) / 60000)) : 0;
   const base = job.onsiteBaseMin ?? 0;
   if (!now || !appStart) return base;
   return base + Math.max(0, Math.floor((now * 1000 - appStart) / 60000));
+};
+
+/** Seconds since the epoch, ticking once a second. 0 on the server and during hydration. */
+export const useNow = () => useSyncExternalStore(subscribe, getNow, getServerNow);
+
+/** Minutes a job has been inside its geofence. */
+export function useOnsiteMinutes(job: Job | undefined): number {
+  const now = useNow();
+  return job ? minutesOn(job, now) : 0;
+}
+
+export interface Overrun {
+  job: Job;
+  hours: number;
+  /** Actual over quoted, e.g. 1.26. */
+  ratio: number;
+}
+
+/** Jobs on this week's board whose geofence hours have passed 120% of the quote. */
+export function useOverruns(): Overrun[] {
+  const { jobs } = useStore();
+  const now = useNow();
+  return boardJobs(jobs).flatMap((job) => {
+    const hours = job.status === "complete" ? (job.actualHrs ?? 0) : job.status === "onsite" ? minutesOn(job, now) / 60 : 0;
+    return isOverrun(hours, job.hours) ? [{ job, hours, ratio: hours / job.hours }] : [];
+  });
 }
 
 export const fmtDuration = (min: number) => `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, "0")}m`;

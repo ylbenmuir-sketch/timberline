@@ -19,6 +19,8 @@ export interface PlanPin {
   y: number;
   label: string;
   action: PinAction;
+  /** The crew has finished this tree: the mark turns to a green tick. */
+  done?: boolean;
 }
 
 /** A footprint in plan view: poché fill, hip-roof lines, a haloed label. */
@@ -49,6 +51,14 @@ function Footprint({ x, y, w, h, name, text }: { x: number; y: number; w: number
 function PinMark({ pin, r, selected }: { pin: PlanPin; r: number; selected?: boolean }) {
   const c = PIN_ACTION[pin.action].color;
   const keep = pin.action === "keep";
+  if (pin.done)
+    return (
+      <>
+        <circle r={r + 9} fill="#FFFFFF" fillOpacity={0.55} stroke="#27603F" strokeWidth={2.25} strokeOpacity={0.6} />
+        <circle r={r} fill="#27603F" stroke="#27603F" strokeWidth={2} />
+        <path d={`M${-r * 0.42} ${r * 0.04}l${r * 0.3} ${r * 0.3}l${r * 0.56} -${r * 0.62}`} fill="none" stroke="#FFFFFF" strokeWidth={r * 0.2} strokeLinecap="round" strokeLinejoin="round" />
+      </>
+    );
   return (
     <>
       {selected && <circle r={r + 16} fill="none" stroke="#101211" strokeWidth={1.5} />}
@@ -169,7 +179,7 @@ export function YardPlan({ property: p, pins, selected, onSelect, onDrop, compac
       {/* Tree pins */}
       {pins.map((pin) => {
         const on = selected === pin.key;
-        const name = `Pin ${pin.n}: ${pin.label}, ${PIN_ACTION[pin.action].label}`;
+        const name = `Pin ${pin.n}: ${pin.label}, ${PIN_ACTION[pin.action].label}${pin.done ? ", done" : ""}`;
         return onSelect ? (
           <g
             key={pin.key}

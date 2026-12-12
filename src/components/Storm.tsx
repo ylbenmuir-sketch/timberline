@@ -7,6 +7,7 @@ import { COMPANY, CREWS, EQUIPMENT, STORM_PRIORITY, TODAY, hrs, lastName, slug, 
 import { boardJobs } from "@/lib/insights";
 import { useStore } from "@/lib/store";
 import { TextForm } from "./Drawers";
+import { AddressAutocomplete, PhoneInput } from "./inputs";
 import { Btn, CARD, CrewChip, EASE, Eyebrow, cx } from "./ui";
 
 const CREW_IDS: CrewId[] = ["A", "B"];
@@ -99,8 +100,8 @@ export function StormBoard() {
           <Reveal key="log">
             <div className={cx(CARD, "grid grid-cols-[1fr_1fr_1.4fr] gap-2 p-3")} role="group" aria-label="Log a storm call">
               <input aria-label="Caller name" autoFocus value={draft.caller} onChange={(e) => setDraft((d) => ({ ...d, caller: e.target.value }))} placeholder="Caller name" className={FIELD} />
-              <input aria-label="Caller phone" value={draft.phone} onChange={(e) => setDraft((d) => ({ ...d, phone: e.target.value }))} placeholder="Phone" className={cx(FIELD, "num")} />
-              <input aria-label="Address" value={draft.address} onChange={(e) => setDraft((d) => ({ ...d, address: e.target.value }))} placeholder="Street address" className={FIELD} />
+              <PhoneInput aria-label="Caller phone" value={draft.phone} onChange={(phone) => setDraft((d) => ({ ...d, phone }))} className={FIELD} />
+              <AddressAutocomplete aria-label="Address" value={draft.address} onChange={(address) => setDraft((d) => ({ ...d, address }))} placeholder="Street address" className={FIELD} />
               <input aria-label="What is down" value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && saveCall()} placeholder="What's down, and on what" className={cx(FIELD, "col-span-2")} />
               <div className="flex items-center gap-2">
                 <div className="grid flex-1 grid-cols-3 gap-1" role="radiogroup" aria-label="Hazard priority">

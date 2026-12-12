@@ -92,9 +92,9 @@ const NEW_PIN = {
 };
 
 const WALK_INS = [
-  { customer: mkCustomer("Nora Ellison", "Nora", "58 Tuckaleechee Pike", "(865) 555-0166"), propertyId: "p1", x: 452, y: 150 },
-  { customer: mkCustomer("Hank Boyd", "Hank", "221 Six Mile Rd", "(865) 555-0120"), propertyId: "p3", x: 330, y: 132 },
-  { customer: mkCustomer("Dee Larkin", "Dee", "17 Brick Mill Rd", "(865) 555-0193"), propertyId: "p2", x: 640, y: 300 },
+  { customer: mkCustomer("Nora Ellison", "Nora", "58 Tuckaleechee Pike", "865-555-0166"), propertyId: "p1", x: 452, y: 150 },
+  { customer: mkCustomer("Hank Boyd", "Hank", "221 Six Mile Rd", "865-555-0120"), propertyId: "p3", x: 330, y: 132 },
+  { customer: mkCustomer("Dee Larkin", "Dee", "17 Brick Mill Rd", "865-555-0193"), propertyId: "p2", x: 640, y: 300 },
 ];
 
 /** A fresh walk-in quote: one unscoped pin, ready for Talk to Quote. */
@@ -123,7 +123,7 @@ const pin = (n: number, x: number, y: number, title: string, species: string, no
 export const seedQuotes = (): QuoteState[] => [
   {
     id: "Q-1041",
-    customer: mkCustomer("Ray Cobb", "Ray", "450 Wildwood Rd", "(865) 555-0137"),
+    customer: mkCustomer("Ray Cobb", "Ray", "450 Wildwood Rd", "865-555-0137"),
     propertyId: "p2",
     pins: [pin(1, 560, 300, "60ft Red Oak", "Northern Red Oak · 30\" DBH", "Over the driveway, dead on the road side. Straight drop into the front lawn.", "oak")],
     lines: [line(1, "Remove 60ft Red Oak over driveway", "Drop into front lawn · chip brush", 2750, 6)],
@@ -135,7 +135,7 @@ export const seedQuotes = (): QuoteState[] => [
   },
   {
     id: "Q-1042",
-    customer: mkCustomer("Marlene Tipton", "Marlene", "38 Mint Rd", "(865) 555-0171"),
+    customer: mkCustomer("Marlene Tipton", "Marlene", "38 Mint Rd", "865-555-0171"),
     propertyId: "p1",
     pins: [pin(1, 200, 110, "2 dead Ash", "White Ash · 16\" DBH ×2", "Both EAB kills by the pool fence. Piece out, nothing swings over the pool.", "ash")],
     lines: [line(1, "Remove 2 dead Ash by pool fence", "Piece out · mini skid through 42\" gate", 2150, 5)],
@@ -147,7 +147,7 @@ export const seedQuotes = (): QuoteState[] => [
   },
   {
     id: "Q-1043",
-    customer: mkCustomer("Rosa Delgado", "Rosa", "915 Morganton Rd", "(865) 555-0158"),
+    customer: mkCustomer("Rosa Delgado", "Rosa", "915 Morganton Rd", "865-555-0158"),
     propertyId: "p3",
     pins: [
       pin(1, 312, 128, "Twin Water Oaks", "Water Oak · 26\" DBH ×2", "Both lean over the back fence. Spider Lift fits the double gate.", "oak"),
@@ -163,7 +163,7 @@ export const seedQuotes = (): QuoteState[] => [
   },
   {
     id: "Q-1044",
-    customer: mkCustomer("Fairbanks HOA", "Lynn", "1 Fairbanks Commons Dr", "(865) 555-0102"),
+    customer: mkCustomer("Fairbanks HOA", "Lynn", "1 Fairbanks Commons Dr", "865-555-0102"),
     propertyId: "p2",
     pins: [
       pin(1, 250, 96, "Entrance Elm", "American Elm · 30\" DBH", "Dutch elm, 60% dead. Service drop runs behind it.", "ash"),
@@ -179,7 +179,7 @@ export const seedQuotes = (): QuoteState[] => [
   },
   {
     id: "Q-1045",
-    customer: mkCustomer("Bill Mercer", "Bill", "33 Top Side Rd", "(865) 555-0174"),
+    customer: mkCustomer("Bill Mercer", "Bill", "33 Top Side Rd", "865-555-0174"),
     propertyId: "p1",
     pins: [pin(1, 180, 96, "Leaning Sweetgum", "Sweetgum · 22\" DBH", "Leans at the neighbor's shed. Everything comes out through the 36\" gate.", "generic")],
     lines: [line(1, "Remove leaning Sweetgum", "Rig down · mini skid through 36\" gate", 1800, 5)],
@@ -189,7 +189,7 @@ export const seedQuotes = (): QuoteState[] => [
   },
   {
     id: "Q-1046",
-    customer: mkCustomer("Tammy Yoder", "Tammy", "704 Calderwood Hwy", "(865) 555-0115"),
+    customer: mkCustomer("Tammy Yoder", "Tammy", "704 Calderwood Hwy", "865-555-0115"),
     propertyId: "p3",
     pins: [pin(1, 420, 120, "3 downed Pines", "Loblolly Pine · storm throw", "All three are on the ground across the back lawn. Buck and chip.", "pine")],
     lines: [line(1, "Storm cleanup, 3 downed Pines", "Buck, chip, rake out", 2750, 4)],

@@ -4,7 +4,7 @@
 
 import {
   ADDONS, BACKLOG_BEYOND, CLIENT_BOOK, COST_SPLIT, CREWS, CREW_DAY_VALUE, DAYS, EQUIPMENT, LEADS, PAST_INVOICES, TODAY, emailFor, ironCost, siteTagsFor, slug,
-  type CrewId, type EquipId, type HazardTag, type Job, type Lead,
+  type CrewId, type EquipId, type HazardTag, type Job, type Lead, type PinAction,
 } from "./data";
 import { leadWorkId } from "./hub";
 import { DUMP_FEE, OVERHEAD_RATE, calcQuote, projectLead, type QuoteState } from "./quote";
@@ -456,3 +456,69 @@ export function smsTemplate(w: WorkItem | null, clientName: string): string {
 }
 
 const usdText = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+
+// ── Property tree inventory ──────────────────────────────────
+
+export interface TreeRecord {
+  key: string;
+  n: number;
+  label: string;
+  action: PinAction;
+  /** `Removed`, `Pruned`, `Protected`, or `To remove` / `To prune` while the work is still ahead. */
+  work: string;
+  date: string;
+  done: boolean;
+  workId: string;
+  /** Pruned trees come due again three years on. */
+  reprune?: string;
+}
+
+const pruneWork = (s: string) => /prun|deadwood|crown|raise|reduc|trim|clearance|hedge/i.test(s);
+const REPRUNE_DUE = "Dec 2029";
+
+/**
+ * Every tree the company has touched or agreed to touch on a client's property, read off the pins
+ * on their approved quotes and work orders. Nobody types this in.
+ */
+export function treeInventory(c: Client): TreeRecord[] {
+  const out: TreeRecord[] = [];
+  for (const w of c.items) {
+    if (!w.job && !w.quote?.approved && w.kind !== "invoice") continue;
+    const done = w.stage === "completed";
+    const date = done ? w.when.replace("Today", TODAY.date) : w.job ? (w.job.status === "scheduled" ? `Scheduled ${w.when}` : "Crew on site today") : w.when;
+    const yard = w.job?.yard ?? w.quote?.yard;
+    const pins: { n: number; label: string; action: PinAction }[] = yard?.length
+      ? yard.map((p) => ({ n: p.n, label: p.label, action: p.action }))
+      : (w.job?.pins ?? w.quote?.pins ?? []).map((p) => ({ n: p.n, label: p.title, action: pruneWork(`${p.title} ${w.scope}`) ? "prune" : "remove" }));
+    // Older invoices carry no pins: the job itself is the record.
+    if (!pins.length) pins.push({ n: 1, label: w.scope, action: pruneWork(w.scope) ? "prune" : "remove" });
+    for (const p of pins) {
+      const work = p.action === "keep" ? "Protected" : p.action === "prune" ? (done ? "Pruned" : "To prune") : done ? "Removed" : "To remove";
+      out.push({ key: `${w.id}-${p.n}`, n: p.n, label: p.label, action: p.action, work, date, done, workId: w.id, reprune: p.action === "prune" && done ? REPRUNE_DUE : undefined });
+    }
+  }
+  return out;
+}
+
+// ── Bookkeeper export ────────────────────────────────────────
+
+const csvCell = (v: string | number) => {
+  const s = typeof v === "number" ? String(Math.round(v * 100) / 100) : v;
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** Finished and paid jobs as a flat file a bookkeeper can open: revenue, direct costs, overhead and real net per job. */
+export function bookkeeperCsv(work: WorkItem[]): { csv: string; rows: number } {
+  const done = work.filter((w) => w.stage === "completed");
+  const head = ["Invoice", "Client", "Job", "Completed", "Status", "Crew", "Quoted hrs", "Actual hrs", "Revenue", "Crew labor", "Iron, dump & subs", "Direct costs", "Overhead", "Real net", "Net margin %"];
+  const lines = done.map((w) => {
+    const overhead = w.econ.costs.find((c) => c.label === "Overhead")?.amount ?? 0;
+    const labor = w.econ.costs.find((c) => c.label === "Crew labor")?.amount ?? 0;
+    const direct = w.econ.costs.reduce((s, c) => s + c.amount, 0) - overhead;
+    return [
+      w.id, w.client, w.scope, w.when.replace("Today", TODAY.date), w.payment === "paid" ? "Paid" : w.toInvoice ? "Not invoiced" : "Unpaid", w.crew ? `Crew ${w.crew}` : "",
+      w.estHrs ?? "", w.actHrs ?? "", w.value, labor, direct - labor, direct, overhead, w.econ.net, Math.round(w.econ.margin * 1000) / 10,
+    ].map(csvCell).join(",");
+  });
+  return { csv: [head.map(csvCell).join(","), ...lines].join("\r\n"), rows: done.length };
+}

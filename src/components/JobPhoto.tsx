@@ -51,7 +51,7 @@ function Tree({ kind, ghost, pruned }: { kind: PhotoKind; ghost?: boolean; prune
 }
 
 /** `plain` drops the BEFORE / AFTER stamp, for a photo that is not half of a pair. */
-export function JobPhoto({ kind, shot, caption, className, plain }: { kind: PhotoKind; shot: "before" | "after"; caption: string; className?: string; plain?: boolean }) {
+export function JobPhoto({ kind, shot, caption, className, plain, captionClassName }: { kind: PhotoKind; shot: "before" | "after"; caption: string; className?: string; plain?: boolean; captionClassName?: string }) {
   const prune = kind === "limb";
   const x = prune ? 168 : 214;
   return (
@@ -85,7 +85,7 @@ export function JobPhoto({ kind, shot, caption, className, plain }: { kind: Phot
         </g>
         )}
       </svg>
-      <figcaption className="num truncate border-t border-line bg-white px-2.5 py-1.5 text-[11px] text-muted">{caption}</figcaption>
+      <figcaption className={cx("num truncate border-t border-line bg-white px-2.5 py-1.5 text-[11px] text-muted", captionClassName)}>{caption}</figcaption>
     </figure>
   );
 }
