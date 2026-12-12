@@ -3,9 +3,9 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { Camera, Check, Mail, MessageSquare, Plus, X } from "lucide-react";
+import { Camera, Check, MessageSquare, Plus, X } from "lucide-react";
 import { shrinkImage } from "@/lib/address";
-import { ADDON_PHOTOS, ADDON_TIMES, addonBadge, addonTime, crewMaySend, customerEmail, customerSmsText, jobAddons, officeRequestText, suggestedAddonPrice, type ChangeOrder } from "@/lib/addons";
+import { ADDON_PHOTOS, ADDON_TIMES, addonTime, crewAddonBadge, crewMaySend, jobAddons, suggestedAddonPrice, type ChangeOrder } from "@/lib/addons";
 import { COMPANY, usd, type Job } from "@/lib/data";
 import { useStore } from "@/lib/store";
 import { AddonPhoto } from "./AddonApprovals";
@@ -14,6 +14,8 @@ import { DrawnCheck, EASE, cx } from "./ui";
 // `+ Add to Job`: the foreman spots extra work, snaps it, picks how long it adds, and the app
 // prices it from the crew's billable rate. Under the office's cap it goes straight to the
 // customer; over it (or with crew quoting off) it waits on the office first.
+// The crew's phone talks in time, not money: the only dollar figures here are the price the
+// foreman keys in himself (when Settings lets him) and what the customer is asked to approve.
 
 const nowClock = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 const digits = (s: string) => Number(s.replace(/[^\d]/g, "")) || 0;
@@ -42,15 +44,15 @@ export function CrewAddons({ job, online, act, done, frame }: { job: Job; online
         {orders.length > 0 && (
           <ul className="mb-2.5 space-y-2">
             {orders.map((co) => (
-              <li key={co.id} className="rounded-xl border border-line px-3 py-3" data-testid="crew-addon" data-status={co.status}>
+              <li key={co.id} className="rounded-xl border border-line bg-white px-3 py-3" data-testid="crew-addon" data-status={co.status}>
                 <div className="flex items-start gap-3">
                   <AddonPhoto src={co.photo} className="size-12" />
                   <div className="min-w-0 flex-1">
                     <p className="text-[14px] font-semibold leading-snug">{co.desc}</p>
-                    <p className="num mt-0.5 text-xs text-muted">{addonTime(co.hours)} · {co.status === "office" && !co.crewQuoted ? `suggested ${usd(co.suggested)}` : usd(co.price)} · sent {co.at}</p>
+                    <p className="num mt-0.5 text-xs text-muted">{addonTime(co.hours)} · sent {co.at}</p>
                     <span className={cx("num mt-2 inline-flex min-h-7 items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-bold leading-tight ring-1 ring-inset", BADGE[co.status])} data-testid="crew-addon-badge">
                       {co.status === "approved" ? <Check className="size-3.5 shrink-0" strokeWidth={3} /> : <span className={cx("size-1.5 shrink-0 rounded-full", co.status === "customer" ? "bg-[#CA8A04]" : "bg-muted")} />}
-                      {addonBadge(co)}
+                      {crewAddonBadge(co)}
                     </span>
                   </div>
                 </div>
@@ -58,7 +60,7 @@ export function CrewAddons({ job, online, act, done, frame }: { job: Job; online
                 {co.status === "office" && (
                   <>
                     <p className="num mt-2.5 rounded-lg bg-canvas px-3 py-2 text-[12px] leading-relaxed text-muted" data-testid="crew-addon-office-text">
-                      <span className="font-semibold text-ink">{online ? (co.textedOwner ? `Texted to ${COMPANY.owner.split(" ")[0]} + office` : "Sent to the office") : "Queued · sends with signal"}:</span> {officeRequestText(co)}
+                      <span className="font-semibold text-ink">{online ? (co.textedOwner ? `Texted to ${COMPANY.owner.split(" ")[0]} + office` : "Sent to the office") : "Queued · sends with signal"}:</span> Crew {co.crew} add-on · {co.desc} · {addonTime(co.hours)}. The office confirms the price and sends it to the customer.
                     </p>
                     <p className="mt-2.5 flex items-center gap-2 border-t border-line pt-2.5 text-xs text-faint">
                       <span className="mr-auto uppercase tracking-[0.07em]">Demo</span>
@@ -70,20 +72,19 @@ export function CrewAddons({ job, online, act, done, frame }: { job: Job; online
                 {co.status === "customer" && (
                   <>
                     <div className="mt-2.5 space-y-1.5 rounded-lg bg-canvas px-3 py-2.5 text-[12px] leading-relaxed" data-testid="crew-addon-sent">
-                      <p className="flex gap-2 text-ink"><MessageSquare className="mt-0.5 size-3.5 shrink-0 text-muted" /><span className="num min-w-0 break-words"><span className="font-semibold">{online ? "Text sent" : "Text queued"} · </span>{customerSmsText(co)}</span></p>
-                      <p className="flex gap-2 text-ink"><Mail className="mt-0.5 size-3.5 shrink-0 text-muted" /><span className="num min-w-0 break-words"><span className="font-semibold">Email · </span>{customerEmail(co).subject}</span></p>
+                      <p className="flex gap-2 text-ink"><MessageSquare className="mt-0.5 size-3.5 shrink-0 text-muted" /><span className="num min-w-0 break-words"><span className="font-semibold">{online ? "Text + email sent" : "Text + email queued"} · </span>{co.client.split(/[\s&]+/)[0]} has a one-tap approval link from the company number. Nothing extra starts until they approve.</span></p>
                     </div>
                     <button type="button" onClick={() => setHandoff(co.id)} data-testid="crew-addon-handoff" className="mt-2.5 flex h-12 w-full items-center justify-center rounded-xl bg-white text-[14px] font-semibold text-ink ring-1 ring-line-strong transition duration-150 hover:bg-canvas active:scale-[0.99]">Let Customer Approve Right Here</button>
                     <p className="mt-2.5 flex items-center gap-2 border-t border-line pt-2.5 text-xs text-faint">
                       <span className="mr-auto uppercase tracking-[0.07em]">Demo</span>
-                      <button type="button" disabled={!online} data-testid="demo-customer-approve" onClick={() => { confirmAddon(co.id, "link"); toast(`${co.client.split(/[\s&]+/)[0]} approved · +${usd(co.price)} added to ${job.id}`); }} className="h-8 rounded-md px-2.5 font-medium text-muted ring-1 ring-line transition-colors hover:bg-canvas hover:text-ink disabled:opacity-40">Customer taps link</button>
+                      <button type="button" disabled={!online} data-testid="demo-customer-approve" onClick={() => { confirmAddon(co.id, "link"); toast(`${co.client.split(/[\s&]+/)[0]} approved · ${addonTime(co.hours)} added to ${job.id}`); }} className="h-8 rounded-md px-2.5 font-medium text-muted ring-1 ring-line transition-colors hover:bg-canvas hover:text-ink disabled:opacity-40">Customer taps link</button>
                     </p>
                   </>
                 )}
 
                 {co.status === "approved" && (
                   <p className="num mt-2.5 text-xs leading-relaxed text-muted" data-testid="crew-addon-approved-note">
-                    {co.approvedVia === "driveway" ? `Signed on site by ${co.signedBy || co.client}` : "Approved from the customer's link"} · on the work order and invoice · quoted hours now {job.hours.toFixed(1)}h · receipt emailed.
+                    {co.approvedVia === "driveway" ? `Signed on site by ${co.signedBy || co.client}` : "Approved from the customer's link"} · on the work order · hours budget now {job.hours.toFixed(1)}h · receipt emailed.
                   </p>
                 )}
               </li>
@@ -91,7 +92,7 @@ export function CrewAddons({ job, online, act, done, frame }: { job: Job; online
           </ul>
         )}
         {!done && (
-          <button type="button" onClick={() => setOpen(true)} data-testid="add-to-job" className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white text-[15px] font-semibold text-forest ring-[1.5px] ring-inset ring-forest/40 transition duration-150 hover:bg-tint active:scale-[0.99]">
+          <button type="button" onClick={() => setOpen(true)} data-testid="add-to-job" className="flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-white text-[15px] font-semibold text-forest ring-[1.5px] ring-inset ring-forest/40 transition duration-150 hover:bg-tint active:scale-[0.99]">
             <Plus className="size-5" strokeWidth={2.5} />Add to Job
           </button>
         )}
@@ -121,7 +122,7 @@ export function CrewAddons({ job, online, act, done, frame }: { job: Job; online
             onSign={(name) => {
               act({ type: "addonSign", jobId: job.id, id: signing.id, signedBy: name });
               setHandoff(null);
-              toast(online ? `Approved on site · +${usd(signing.price)} · ${addonTime(signing.hours)} added to ${job.id}` : "Saved offline · approval syncs when you have signal", online ? "ok" : "info");
+              toast(online ? `Approved on site · ${addonTime(signing.hours)} added to ${job.id}` : "Saved offline · approval syncs when you have signal", online ? "ok" : "info");
             }}
           />
         )}
@@ -157,7 +158,7 @@ function AddonSheet({ job, online, onClose, onSend }: { job: Job; online: boolea
   return (
     <div className="absolute inset-0 z-40 flex items-end" role="dialog" aria-modal="true" aria-label="Add to job">
       <motion.button type="button" aria-label="Cancel" className="absolute inset-0 cursor-default bg-rail-deep/45" onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} />
-      <motion.div className="thin-scroll relative max-h-[94%] w-full overflow-y-auto rounded-t-[14px] bg-white px-4 pb-5 pt-4" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%", transition: { duration: 0.18 } }} transition={{ duration: 0.26, ease: EASE }} data-testid="addon-sheet">
+      <motion.div className="thin-scroll relative max-h-[94%] w-full overflow-y-auto rounded-t-[14px] bg-white px-4 pb-[calc(20px+env(safe-area-inset-bottom))] pt-4" initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%", transition: { duration: 0.18 } }} transition={{ duration: 0.26, ease: EASE }} data-testid="addon-sheet">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-[17px] font-semibold tracking-tight">Add to Job</h2>
@@ -209,8 +210,8 @@ function AddonSheet({ job, online, onClose, onSend }: { job: Job; online: boolea
           <div className="mt-4 rounded-xl border border-line px-3.5 py-3" data-testid="addon-pricing">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="text-[13px] font-semibold">{s.crewCanQuote ? "Price to customer" : "Suggested price"}</p>
-                <p className="num mt-0.5 text-xs text-muted" data-testid="addon-suggested">{addonTime(hours).slice(1)} at the crew&apos;s billable rate → {usd(suggested)}</p>
+                <p className="text-[13px] font-semibold">{s.crewCanQuote ? "Price to customer" : "Price"}</p>
+                <p className="num mt-0.5 text-xs text-muted" data-testid="addon-suggested">{s.crewCanQuote ? `${addonTime(hours).slice(1)} at the crew's billable rate → ${usd(suggested)}` : `${addonTime(hours).slice(1)} extra · the office prices it`}</p>
               </div>
               {s.crewCanQuote ? (
                 <label className="num flex h-12 w-[116px] shrink-0 items-center rounded-xl bg-white pl-3 text-lg font-semibold ring-1 ring-inset ring-line-strong focus-within:ring-2 focus-within:ring-forest">
@@ -218,7 +219,7 @@ function AddonSheet({ job, online, onClose, onSend }: { job: Job; online: boolea
                   <input inputMode="numeric" aria-label="Price to customer" data-testid="addon-crew-price" value={priceDraft ?? String(suggested)} onChange={(e) => setPriceDraft(e.target.value.replace(/[^\d]/g, "").slice(0, 5))} className="num h-full w-full min-w-0 bg-transparent pl-1 pr-2 text-lg font-semibold focus:outline-none" />
                 </label>
               ) : (
-                <span className="num shrink-0 text-xl font-semibold tracking-tight">{usd(suggested)}</span>
+                <span className="shrink-0 rounded-md bg-pill px-2.5 py-1 text-[12px] font-semibold text-muted">Set by office</span>
               )}
             </div>
             <p className={cx("num mt-2.5 rounded-lg px-3 py-2 text-[12px] font-medium leading-relaxed", direct ? "bg-tint text-forest" : "bg-warn-tint text-amber-ink")} data-testid="addon-route">
@@ -253,7 +254,7 @@ function Handoff({ co, job, onClose, onSign }: { co: ChangeOrder; job: Job; onCl
   const [name, setName] = useState(job.customer.name);
   return (
     <motion.div className="thin-scroll absolute inset-0 z-50 flex flex-col overflow-y-auto bg-white" role="dialog" aria-modal="true" aria-label="Customer approval" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={{ duration: 0.24, ease: EASE }} data-testid="addon-handoff">
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 py-3">
+      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-line px-4 pb-3 pt-[calc(12px+env(safe-area-inset-top))]">
         <div className="min-w-0 leading-tight">
           <p className="truncate text-sm font-semibold">{COMPANY.name}</p>
           <p className="num text-xs text-muted">Add-on for your approval · {job.id}</p>
@@ -265,9 +266,8 @@ function Handoff({ co, job, onClose, onSign }: { co: ChangeOrder; job: Job; onCl
         <p className="mt-4 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">While we&apos;re here</p>
         <h2 className="mt-1 text-xl font-semibold leading-snug tracking-tight" data-testid="handoff-scope">{co.desc}</h2>
         <dl className="num mt-4 divide-y divide-line rounded-xl border border-line text-[14px]">
-          <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="text-muted">Today&apos;s work order</dt><dd className="font-medium">{usd(job.price)}</dd></div>
+          <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="text-muted">Extra time on site</dt><dd className="font-medium">{addonTime(co.hours)}</dd></div>
           <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="text-muted">This add-on</dt><dd className="text-lg font-semibold" data-testid="handoff-price">+{usd(co.price)}</dd></div>
-          <div className="flex items-center justify-between gap-3 px-4 py-3"><dt className="text-muted">New total</dt><dd className="font-semibold">{usd(job.price + co.price)}</dd></div>
         </dl>
         <label htmlFor="handoff-name" className="mt-5 block text-[13px] font-semibold">Sign with your name</label>
         <input id="handoff-name" data-testid="handoff-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" className="mt-2 h-14 w-full rounded-xl bg-canvas px-4 font-serif text-2xl italic text-ink ring-1 ring-inset ring-line-strong focus:outline-none focus:ring-2 focus:ring-forest" />

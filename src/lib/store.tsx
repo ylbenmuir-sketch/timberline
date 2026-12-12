@@ -1,11 +1,12 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { DAYS, ESTIMATE_VISITS, STORM_PRIORITY, TIGHT_ROUTE, TODAY, URGENCY_LABEL, clockOf, dayRoute, mkCustomer, slug, usd, type CrewId, type EquipId, type EstimateVisit, type HazardTag, type IronBlock, type Job, type Lead, type StormCall } from "./data";
+import { DAYS, ESTIMATE_VISITS, STORM_PRIORITY, TIGHT_ROUTE, TODAY, URGENCY_LABEL, clockOf, dayRoute, equipName, mkCustomer, slug, usd, type CrewId, type EquipId, type EstimateVisit, type HazardTag, type IronBlock, type Job, type Lead, type StormCall } from "./data";
 import { customerApproveAddon, declineAddon as declineAddonIn, officeApproveAddon, type AddonSettings, type ChangeOrder } from "./addons";
 import { isOverrun, reduceCrew, type CrewAction, type CrewField } from "./crew";
 import { leadFromForm, quoteForLead, signQuote, type Feedback, type HubData, type HubOffer, type HubState, type LeadInput } from "./hub";
 import { boardJobs, describeFix, findConflicts, suggestFix } from "./insights";
+import { officeReplyTo, unreadCount, withMsg, type CrewMsg, type EquipFlag, type HomeMsg } from "./messages";
 import { getPersist, getServerPersist, nextCount, resetPersist, setter, subscribePersist, updatePersist, type ClientNote, type LeadContact, type ResolvedFix, type SlotFill } from "./persist";
 import { blankQuote, calcQuote, quoteFromLead, type QuoteState } from "./quote";
 import { buildClients, buildWork, type WorkFilter } from "./work";
@@ -166,7 +167,18 @@ interface Store {
   crewOnline: boolean;
   crewQueue: CrewAction[];
   /** The board as the crew's phone sees it: office state with any queued offline updates applied on top. */
-  crewView: { jobs: Job[]; crewField: Record<string, CrewField>; changeOrders: ChangeOrder[] };
+  crewView: { jobs: Job[]; crewField: Record<string, CrewField>; changeOrders: ChangeOrder[]; crewMsgs: CrewMsg[]; homeMsgs: Record<string, HomeMsg[]>; equipFlags: EquipFlag[] };
+  /** Office-thread messages the foreman has not opened yet. */
+  crewUnread: number;
+  markCrewSeen: () => void;
+  /** Send to the office thread. Online, dispatch answers a moment later. */
+  crewSay: (text: string, photo?: string) => void;
+  /** Flag a piece of iron from the load-out: lands on the owner's Equipment tab and in the office thread. */
+  flagEquip: (f: { equip: EquipId; crew: CrewId; issue: string; note?: string; photo?: string }) => void;
+  /** Iron the crews have flagged, newest first, as the office has them. */
+  equipFlags: EquipFlag[];
+  /** The shop has it: clears the flag and tells the crew. */
+  clearEquipFlag: (id: string) => void;
   /** Log a field update: straight to the office when online, queued when not. */
   crewAct: (a: CrewAction) => void;
   /** Flip the signal. Going online flushes the queue and returns how many updates synced. */
@@ -209,6 +221,8 @@ interface Store {
 }
 
 const Ctx = createContext<Store | null>(null);
+
+const clockNow = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 
 /** Remounting the inner provider is the whole reset: every piece of demo state lives in it. */
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -255,7 +269,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
   const [estimateOpen, setEstimateOpenRaw] = useState(false);
   const [estimateSeed, setEstimateSeed] = useState<EstimateSeed | null>(null);
   const p = useSyncExternalStore(subscribePersist, getPersist, getServerPersist);
-  const { notes, nudges, pruneReminderOff, quotes, jobs, resolvedFix, paidIds, remindedIds, invoicedIds, slotFill, rules, reviewsQueued, blocks, visits, routeTightened, stormMode, stormCalls, leads, leadContact, hub, feedback, missedCall, crewField, crewOnline, crewQueue, qbo, addonSettings, changeOrders } = p;
+  const { notes, nudges, pruneReminderOff, quotes, jobs, resolvedFix, paidIds, remindedIds, invoicedIds, slotFill, rules, reviewsQueued, blocks, visits, routeTightened, stormMode, stormCalls, leads, leadContact, hub, feedback, missedCall, crewField, crewOnline, crewQueue, qbo, addonSettings, changeOrders, equipFlags } = p;
   const [activeQuoteId, setActiveQuoteId] = useState("Q-1047");
   const [crewJobId, setCrewJobId] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
@@ -699,8 +713,43 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
 
   const crewView = useMemo(() => {
     const v = p.crewQueue.reduce(reduceCrew, p);
-    return { jobs: v.jobs, crewField: v.crewField, changeOrders: v.changeOrders };
+    return { jobs: v.jobs, crewField: v.crewField, changeOrders: v.changeOrders, crewMsgs: v.crewMsgs, homeMsgs: v.homeMsgs, equipFlags: v.equipFlags };
   }, [p]);
+
+  const crewUnread = unreadCount(p.crewMsgs, p.crewSeen);
+  const markCrewSeen = useCallback(() => {
+    const top = getPersist().crewMsgs.reduce((m, x) => Math.max(m, x.id), 0);
+    if (top > getPersist().crewSeen) updatePersist((s) => ({ ...s, crewSeen: top }));
+  }, []);
+
+  /** Dispatch answers a couple of seconds later, if the phone still has signal. */
+  const officeReplies = useCallback((text: string) => {
+    timers.current.push(setTimeout(() => updatePersist((s) => (s.crewOnline ? withMsg(s, { from: "office", inbound: true, text, at: clockNow() }) : s)), 2600));
+  }, []);
+
+  const crewSay = useCallback(
+    (text: string, photo?: string) => {
+      crewAct({ type: "msg", text, photo, at: clockNow() });
+      if (getPersist().crewOnline) officeReplies(officeReplyTo(text, !!photo));
+    },
+    [crewAct, officeReplies],
+  );
+
+  const flagEquip = useCallback(
+    (f: { equip: EquipId; crew: CrewId; issue: string; note?: string; photo?: string }) => {
+      crewAct({ type: "flag", ...f, at: clockNow() });
+      if (getPersist().crewOnline) officeReplies(`Saw the flag on the ${equipName(f.equip).toLowerCase()} (${f.issue.toLowerCase()}). Shop is on it. Park it if it isn't safe to run.`);
+    },
+    [crewAct, officeReplies],
+  );
+
+  const clearEquipFlag = useCallback((id: string) => {
+    updatePersist((s) => {
+      const f = s.equipFlags.find((x) => x.id === id);
+      if (!f || f.cleared) return s;
+      return withMsg({ ...s, equipFlags: s.equipFlags.map((x) => (x.id === id ? { ...x, cleared: true } : x)) }, { from: "office", inbound: true, at: clockNow(), text: `Shop cleared the ${equipName(f.equip).toLowerCase()} flag (${f.issue.toLowerCase()}). Good to run.` });
+    });
+  }, []);
 
   const setAddonSettings = useCallback((patch: Partial<AddonSettings>) => updatePersist((s) => ({ ...s, addonSettings: { ...s.addonSettings, ...patch } })), []);
   const approveAddon = useCallback((id: string, price: number) => updatePersist((s) => officeApproveAddon(s, id, price)), []);
@@ -724,6 +773,7 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, setStormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
       leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
       addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon,
+      crewUnread, markCrewSeen, crewSay, flagEquip, equipFlags, clearEquipFlag,
       reviewsQueued, toasts, toast, resetDemo: onReset,
     }),
     [mode, nav, go, drawer, openJob, openClient, closeDrawer, estimateOpen, setEstimateOpen, estimateSeed, openEstimate, notes, addNote, nudges, sendNudge, pruneReminderOff, togglePruneReminder, addEstimate, sendQuote, signOnSite, estimateFromLead, approveQuote, scheduleQuote, scheduleQuoteAt, slotFill, quotes, quote, setQuote, openQuote, newQuote, startQuoteFromLead, quotedLeadIds, convertQuote, jobs,
@@ -731,7 +781,8 @@ function StoreState({ children, onReset }: { children: ReactNode; onReset: () =>
       markPaid, sendReminder, invoicedIds, sendInvoice, rules, toggleRule, reviewsQueued, toasts, toast, onReset,
       blocks, blockIron, clearIron, visits, routeTightened, tightenRoute, stormMode, stormCalls, logStormCall, markEtaSent, dispatchStorm,
       leads, addLead, leadContact, textBackLead, bookVisit, crewField, crewOnline, crewQueue, crewView, crewAct, setCrewOnline, qbo, syncQbo, hub, hubSign, hubReply, hubPay, hubRate, hubFeedbackNote, hubPostReview, feedback, missedCall, setMissedCall,
-      addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon],
+      addonSettings, setAddonSettings, changeOrders, approveAddon, confirmAddon, declineAddon,
+      crewUnread, markCrewSeen, crewSay, flagEquip, equipFlags, clearEquipFlag],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

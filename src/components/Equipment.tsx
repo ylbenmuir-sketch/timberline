@@ -79,7 +79,7 @@ function BlockService({ onClose }: { onClose: () => void }) {
 }
 
 export function Equipment() {
-  const { go, openJob, blocks, clearIron, toast } = useStore();
+  const { go, openJob, blocks, clearIron, equipFlags, clearEquipFlag, blockIron, toast } = useStore();
   const { week, conflicts, conflict, fix, resolve } = useConflict();
   const [mode, setMode] = useState<Mode>("week");
   const [blocking, setBlocking] = useState(false);
@@ -92,6 +92,13 @@ export function Equipment() {
   const service = cells.filter((c) => c === "service").length;
   const inField = EQUIPMENT.filter((e) => using(e.id, TODAY.dayIndex).length > 0).length;
   const upcomingService = [...blocks].filter((b) => b.day >= TODAY.dayIndex).sort((a, b) => a.day - b.day);
+  /** Iron a crew flagged from the field app and the shop has not cleared yet. */
+  const flagged = equipFlags.filter((f) => !f.cleared);
+  const flagOn = (id: EquipId) => flagged.find((f) => f.equip === id);
+  const flagChip = (id: EquipId) => {
+    const f = flagOn(id);
+    return f ? <span className="ml-2 inline-flex h-5 items-center gap-1 whitespace-nowrap rounded bg-warn-tint px-1.5 align-middle text-[11px] font-semibold text-amber-ink ring-1 ring-inset ring-gold/50" data-testid="equip-flag-chip"><TriangleAlert className="size-3" />{f.issue}</span> : null;
+  };
 
   return (
     <div className="space-y-5">
@@ -100,6 +107,7 @@ export function Equipment() {
         stats={[
           <span key="m">{EQUIPMENT.length} machines</span>,
           <span key="f">{inField} in the field</span>,
+          ...(flagged.length ? [<span key="x" className="font-medium text-amber-ink">{flagged.length} flagged by crews</span>] : []),
           <span key="c" className={cx(conflicts.length > 0 && "font-medium text-over")}>{conflicts.length === 0 ? "No scheduling conflicts" : `${conflicts.length} scheduling ${conflicts.length === 1 ? "conflict" : "conflicts"}`}</span>,
         ]}
       >
@@ -109,6 +117,34 @@ export function Equipment() {
         </span>
         <Btn size="md" variant="dark" onClick={() => toast("New machines are added from Settings · Price book", "info")}><Plus className="size-4" strokeWidth={2.25} />Add equipment</Btn>
       </PageHeader>
+
+      {flagged.length > 0 && (
+        <section className={cx(CARD, "border-gold/60")} aria-label="Needs attention" data-testid="equip-flags">
+          <div className="flex min-h-[52px] items-center gap-2.5 px-4 md:px-5">
+            <TriangleAlert className="size-4 shrink-0 text-amber-ink" />
+            <h2 className="text-[15px] font-semibold tracking-tight">Needs attention</h2>
+            <span className="num text-[13px] text-muted">{flagged.length} flagged from the field</span>
+          </div>
+          <ul className="divide-y divide-line border-t border-line">
+            {flagged.map((f) => {
+              const e = EQUIPMENT.find((x) => x.id === f.equip)!;
+              return (
+                <li key={f.id} className="flex flex-wrap items-center gap-x-3.5 gap-y-2.5 px-4 py-3 md:px-5" data-testid="equip-flag" data-equip={f.equip}>
+                  {f.photo ? <span role="img" aria-label="Photo from the crew" className="size-12 shrink-0 rounded-lg bg-pill bg-cover bg-center" style={{ backgroundImage: `url(${f.photo})` }} /> : <EquipIcon id={f.equip} className="h-10 w-[58px] shrink-0" />}
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <p className="truncate text-sm font-semibold">{e.name} · {f.issue}</p>
+                    <p className="num mt-1 truncate text-xs text-muted">{e.code} · Crew {f.crew} · flagged {f.at}{f.note ? ` · ${f.note}` : ""}</p>
+                  </div>
+                  <span className="flex shrink-0 gap-2">
+                    <Btn size="sm" onClick={() => { blockIron(f.equip, Math.min(4, TODAY.dayIndex + 1), f.issue); toast(`${e.short} booked into the shop ${DAYS[Math.min(4, TODAY.dayIndex + 1)].short} · ${f.issue}`, "info"); }}>Block service</Btn>
+                    <Btn size="sm" variant="dark" onClick={() => { clearEquipFlag(f.id); toast(`${e.short} cleared · Crew ${f.crew} notified`); }}>Mark resolved</Btn>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section className={CARD} aria-label="Fleet schedule">
         <div className="flex min-h-[60px] flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 md:px-5 md:py-0">
@@ -136,7 +172,7 @@ export function Equipment() {
                 <div className="flex items-center gap-3.5">
                   <EquipIcon id={e.id} className="h-10 w-[60px] shrink-0" />
                   <div className="min-w-0 flex-1 leading-tight">
-                    <p className="truncate text-sm font-semibold">{e.name}</p>
+                    <p className="truncate text-sm font-semibold">{e.name}{flagChip(e.id)}</p>
                     <p className="num mt-1 text-xs text-muted">{e.code} · ${e.rate}/hr · {new Set(out.map((j) => j.day)).size} of 5 days out</p>
                   </div>
                 </div>
@@ -181,7 +217,7 @@ export function Equipment() {
                 const out = week.filter((j) => j.equipment.includes(e.id));
                 return (
                   <tr key={e.id} className="border-t border-line">
-                    <td className="px-5 py-2.5"><span className="flex items-center gap-3"><EquipIcon id={e.id} className="h-9 w-[54px] shrink-0" /><span className="font-semibold">{e.name}</span></span></td>
+                    <td className="px-5 py-2.5"><span className="flex items-center gap-3"><EquipIcon id={e.id} className="h-9 w-[54px] shrink-0" /><span className="font-semibold">{e.name}{flagChip(e.id)}</span></span></td>
                     <td className="num px-5 text-muted">{e.code}</td>
                     <td className="num px-5 text-right">${e.rate}/hr</td>
                     <td className="num px-5 text-right">{new Set(out.map((j) => j.day)).size} of 5</td>
@@ -208,7 +244,7 @@ export function Equipment() {
                   <EquipIcon id={e.id} className="h-12 w-[72px] shrink-0" />
                   <div className="min-w-0 leading-tight">
                     <p className="truncate text-sm font-semibold">{e.name}</p>
-                    <p className="num mt-1 text-xs text-muted">{e.code}</p>
+                    <p className="num mt-1 truncate text-xs text-muted">{e.code}{flagChip(e.id)}</p>
                   </div>
                 </div>
                 <p className="num text-sm font-medium">${e.rate}</p>

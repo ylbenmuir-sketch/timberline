@@ -7,6 +7,7 @@
 
 import { COMPANY, CREWS, slug, usd, type CrewId, type Job } from "./data";
 import { HUB_ORIGIN, hubPath } from "./hub";
+import { withMsg } from "./messages";
 import type { Persist } from "./persist";
 
 export interface AddonSettings {
@@ -83,6 +84,8 @@ export const STATUS_LABEL: Record<AddonStatus, string> = {
 
 /** `Approved (+$650 · +1.5 hrs)` once the customer has said yes; the plain status before that. */
 export const addonBadge = (co: ChangeOrder) => (co.status === "approved" ? `Approved (+${usd(co.price)} · ${addonTime(co.hours)})` : STATUS_LABEL[co.status]);
+/** The same badge on the crew's phone, where it reads in time, not dollars. */
+export const crewAddonBadge = (co: ChangeOrder) => (co.status === "approved" ? `Approved · ${addonTime(co.hours)}` : STATUS_LABEL[co.status]);
 
 /** Whether a price can go straight to the customer under the current settings. */
 export const crewMaySend = (s: AddonSettings, price: number) => s.crewCanQuote && price <= s.approvalAbove;
@@ -107,6 +110,10 @@ export const customerEmail = (co: ChangeOrder) => ({
 });
 
 // ── Lifecycle ────────────────────────────────────────────────
+
+const clock = () => new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+/** How an add-on reads in the crew's office thread: the work and the time, never a price. */
+const threadLine = (co: ChangeOrder) => `${co.jobId} · ${co.desc} · ${addonTime(co.hours)}`;
 
 function note(p: Persist, client: string, text: string, kind: "note" | "text", label: string): Pick<Persist, "notes" | "counter"> {
   const id = p.counter.note + 1;
@@ -150,7 +157,8 @@ export function submitAddon(p: Persist, d: AddonDraft): Persist {
     at: d.at,
   };
   const withCo: Persist = { ...p, changeOrders: [co, ...p.changeOrders], counter: { ...p.counter, co: n } };
-  return direct ? { ...withCo, ...note(withCo, co.client, customerSmsText(co), "text", `Add-on sent for approval · Crew ${co.crew}`) } : withCo;
+  const sent: Persist = direct ? { ...withCo, ...note(withCo, co.client, customerSmsText(co), "text", `Add-on sent for approval · Crew ${co.crew}`) } : withCo;
+  return withMsg(sent, { from: "system", at: d.at, photo: co.photo, text: threadLine(co), card: { kind: "addon", title: direct ? `Add-on sent to ${firstOf(co.client)} for approval` : "Add-on sent to office for OK", tone: "info" } });
 }
 
 /** The office signs off on an add-on (at the suggested price or its own) and it goes to the customer. */
@@ -159,7 +167,7 @@ export function officeApproveAddon(p: Persist, id: string, price: number): Persi
   if (!co || co.status !== "office") return p;
   const next: ChangeOrder = { ...co, price: Math.max(0, Math.round(price)), status: "customer" };
   const withCo: Persist = { ...p, changeOrders: p.changeOrders.map((c) => (c.id === id ? next : c)) };
-  return { ...withCo, ...note(withCo, co.client, customerSmsText(next), "text", "Add-on sent for approval · office OK") };
+  return withMsg({ ...withCo, ...note(withCo, co.client, customerSmsText(next), "text", "Add-on sent for approval · office OK") }, { from: "system", inbound: true, at: clock(), text: threadLine(next), card: { kind: "addon", title: `Office OK'd · sent to ${firstOf(co.client)} for approval`, tone: "ok" } });
 }
 
 /** The customer says yes: the line, the price and the extra hours all land on the work order. */
@@ -174,13 +182,17 @@ export function customerApproveAddon(p: Persist, id: string, via: "link" | "driv
   );
   const withCo: Persist = { ...p, jobs, changeOrders: p.changeOrders.map((c) => (c.id === id ? next : c)) };
   const how = via === "driveway" ? `signed on site by ${signedBy || co.client}` : "approved from the client link";
-  return { ...withCo, ...note(withCo, co.client, `Add-on approved · ${co.desc} · +${usd(co.price)} · ${addonTime(co.hours)} · ${how} · receipt emailed`, "note", `Change order ${co.id}`) };
+  return withMsg(
+    { ...withCo, ...note(withCo, co.client, `Add-on approved · ${co.desc} · +${usd(co.price)} · ${addonTime(co.hours)} · ${how} · receipt emailed`, "note", `Change order ${co.id}`) },
+    // A driveway signature happens on the foreman's own phone, so it is not news to him.
+    { from: "system", inbound: via === "link", at: clock(), text: `${threadLine(co)} · added to ${co.jobId}`, card: { kind: "addon", title: via === "driveway" ? "Add-on signed on site" : `${firstOf(co.client)} approved the add-on`, tone: "ok" } },
+  );
 }
 
 export function declineAddon(p: Persist, id: string): Persist {
   const co = p.changeOrders.find((c) => c.id === id);
   if (!co || co.status === "approved") return p;
-  return { ...p, changeOrders: p.changeOrders.map((c) => (c.id === id ? { ...c, status: "declined" } : c)) };
+  return withMsg({ ...p, changeOrders: p.changeOrders.map((c) => (c.id === id ? { ...c, status: "declined" } : c)) }, { from: "system", inbound: true, at: clock(), text: `${threadLine(co)} · do not start it`, card: { kind: "addon", title: "Add-on declined", tone: "warn" } });
 }
 
 /** Add-ons on a job, oldest first, without the ones that were turned down. */

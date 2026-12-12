@@ -2,9 +2,10 @@
 // in the office. `reduceCrew` is the single place a field update is applied, whether it goes
 // straight through (online) or is replayed from the offline queue.
 
-import { CREWS, TODAY, siteTagsFor, slug, type CrewId, type HazardTag, type Job, type YardPin } from "./data";
+import { COMPANY, CREWS, EQUIPMENT, TODAY, siteTagsFor, slug, type CrewId, type EquipId, type HazardTag, type Job, type YardPin } from "./data";
 import { customerApproveAddon, submitAddon } from "./addons";
 import { HUB_ORIGIN, hubPath } from "./hub";
+import { withHomeMsg, withMsg, type HomePresetKey } from "./messages";
 import type { Persist } from "./persist";
 
 export interface CrewField {
@@ -26,8 +27,16 @@ export interface CrewField {
 export type CrewAction =
   | { type: "pin"; jobId: string; n: number }
   | { type: "tailgate"; jobId: string; key: string; items: string[]; at: string }
+  /** The one-tap morning sign-off from Home: every check at once. */
+  | { type: "tailgateAll"; jobId: string; keys: string[]; items: string[]; at: string }
+  /** `Flag Issue` on a piece of iron in the load-out. */
+  | { type: "flag"; jobId?: undefined; equip: EquipId; crew: CrewId; issue: string; note?: string; photo?: string; at: string }
+  /** A message typed or quick-sent to the office thread. */
+  | { type: "msg"; jobId?: undefined; text: string; photo?: string; at: string }
+  /** A preset text to the homeowner of this job, from the company number. */
+  | { type: "homeMsg"; jobId: string; preset: Exclude<HomePresetKey, "omw" | "complete">; text: string; at: string }
   | { type: "hours"; jobId: string; add: number }
-  | { type: "omw"; jobId: string; text: string }
+  | { type: "omw"; jobId: string; text: string; at?: string }
   | { type: "finish"; jobId: string; hours: number; photo: string; at: string }
   /** `+ Add to Job`: extra work spotted on site, with a photo, the extra time and (when quoting is on) a price. */
   | { type: "addon"; jobId: string; desc: string; hours: number; photo: string; price?: number; at: string }
@@ -98,10 +107,39 @@ export function crewPins(job: Job): YardPin[] {
   return job.pins.map((p) => ({ n: p.n, x: p.x, y: p.y, label: p.title, action: pruneLike(`${p.title} ${job.title}`) ? "prune" : "remove", wood: haul ? "haul" : "leave" }));
 }
 
+const STATUS_ORDER: Record<Job["status"], number> = { complete: 0, onsite: 1, enroute: 2, scheduled: 3 };
+
+/** A crew's stops today in the order they run: finished, the one in progress, then what is still ahead. */
+export const crewRoute = (jobs: Job[], crew: CrewId): Job[] =>
+  jobs
+    .filter((j) => j.week === "current" && j.crew === crew && j.day === TODAY.dayIndex)
+    .map((j, i) => ({ j, i }))
+    .sort((a, b) => STATUS_ORDER[a.j.status] - STATUS_ORDER[b.j.status] || a.i - b.i)
+    .map((x) => x.j);
+
+/** Work signed in the driveway on /sales that is on the board but not on this crew's route today. */
+export const salesBooked = (jobs: Job[], crew: CrewId): Job[] =>
+  jobs.filter((j) => j.week === "current" && j.fromQuote && j.status !== "complete" && !(j.crew === crew && j.day === TODAY.dayIndex) && j.day >= TODAY.dayIndex).sort((a, b) => a.day - b.day);
+
 /** The work order a crew opens today: what they are on, else what is next, else what they just finished. */
 export function crewJob(jobs: Job[], crew: CrewId): Job | undefined {
-  const today = jobs.filter((j) => j.week === "current" && j.crew === crew && j.day === TODAY.dayIndex);
+  const today = crewRoute(jobs, crew);
   return today.find((j) => j.status === "onsite" || j.status === "enroute") ?? today.find((j) => j.status === "scheduled") ?? today[today.length - 1];
+}
+
+/** The iron a crew rolls out with this morning: every machine on any of today's stops, in fleet order. */
+export const crewLoadOut = (jobs: Job[], crew: CrewId) => {
+  const need = new Set(crewRoute(jobs, crew).flatMap((j) => j.equipment));
+  return EQUIPMENT.filter((e) => need.has(e.id));
+};
+
+/** The safe, job-scoped texts a foreman can send a homeowner. */
+export function homeText(job: Job, preset: "arrived" | "behind" | "complete") {
+  const lead = CREWS[job.crew].foreman.split(" ")[0];
+  const hi = `Hi ${job.customer.first}, ${lead} with ${COMPANY.name}.`;
+  if (preset === "arrived") return `${hi} Crew ${job.crew} has arrived and is getting set up. We'll knock before any saws start.`;
+  if (preset === "behind") return `${hi} We're running about 15 minutes behind. Thanks for your patience, see you shortly.`;
+  return `${hi} Your tree work is complete and the yard is raked and blown clean. An after photo is attached. Thank you!`;
 }
 
 export function omwText(job: Job) {
@@ -117,6 +155,13 @@ function note(p: Persist, clientId: string, text: string, kind: "note" | "text",
 }
 
 export function reduceCrew(p: Persist, a: CrewAction): Persist {
+  if (a.type === "msg") return withMsg(p, { from: "crew", text: a.text, photo: a.photo, at: a.at });
+  if (a.type === "flag") {
+    const n = p.counter.flag + 1;
+    const e = EQUIPMENT.find((x) => x.id === a.equip)!;
+    const flagged: Persist = { ...p, equipFlags: [{ id: `EF-${n}`, equip: a.equip, crew: a.crew, issue: a.issue, note: a.note, photo: a.photo, at: a.at }, ...p.equipFlags], counter: { ...p.counter, flag: n } };
+    return withMsg(flagged, { from: "system", at: a.at, photo: a.photo, text: `${e.short} ${e.code} · ${a.issue}${a.note ? ` · ${a.note}` : ""}`, card: { kind: "equip", title: "Equipment flagged · office alerted", tone: "warn" } });
+  }
   const job = p.jobs.find((j) => j.id === a.jobId);
   if (!job) return p;
   const f = p.crewField[a.jobId] ?? EMPTY_FIELD;
@@ -133,32 +178,44 @@ export function reduceCrew(p: Persist, a: CrewAction): Persist {
       const cleared = checks.length >= a.items.length;
       return { ...p, crewField: field({ checks, tailgateAt: cleared ? (f.tailgateAt ?? a.at) : undefined, tailgateItems: a.items }) };
     }
+    case "tailgateAll":
+      if (f.tailgateAt) return p;
+      return { ...p, crewField: field({ checks: a.keys, tailgateAt: a.at, tailgateItems: a.items }) };
+    case "homeMsg":
+      return withHomeMsg({ ...p, ...note(p, clientId, a.text, "text", `${a.preset === "arrived" ? "Arrived on site" : "Running behind"} · ${crew}`) }, job.id, { preset: a.preset, text: a.text, at: a.at });
     case "hours":
       // The geofence clock has no start button: time on site just moves forward.
       return { ...p, jobs: jobs(job.onsiteAt ? { onsiteAt: job.onsiteAt - a.add * 3_600_000 } : { onsiteBaseMin: (job.onsiteBaseMin ?? 0) + a.add * 60 }) };
     case "omw":
       if (f.omw) return p;
-      return { ...p, ...note(p, clientId, a.text, "text", `On My Way · ${crew}`), jobs: jobs(job.status === "scheduled" ? { status: "enroute" } : {}), crewField: field({ omw: a.text }) };
+      return withHomeMsg({ ...p, ...note(p, clientId, a.text, "text", `On My Way · ${crew}`), jobs: jobs(job.status === "scheduled" ? { status: "enroute" } : {}), crewField: field({ omw: a.text }) }, job.id, { preset: "omw", text: a.text.split(" Follow your job here")[0], at: a.at ?? ARRIVED });
     case "addon":
       return submitAddon(p, a);
     case "addonSign":
       return customerApproveAddon(p, a.id, "driveway", a.signedBy);
     case "finish":
       if (job.status === "complete") return p;
-      return {
-        ...p,
-        ...note(p, clientId, `${crew} finished at ${a.at} · ${a.hours.toFixed(1)}h on site · after photo attached`, "note", "Job finished · field app"),
-        jobs: jobs({ status: "complete", tasksDone: job.tasks.map((t) => t.key), completedOn: "Today", actualHrs: Math.round(a.hours * 10) / 10 }),
-        crewField: field({ afterPhoto: a.photo, finishedAt: a.at }),
-        reviewsQueued: p.reviewsQueued + 1,
-      };
+      return withHomeMsg(
+        {
+          ...p,
+          ...note(p, clientId, `${crew} finished at ${a.at} · ${a.hours.toFixed(1)}h on site · after photo attached`, "note", "Job finished · field app"),
+          jobs: jobs({ status: "complete", tasksDone: job.tasks.map((t) => t.key), completedOn: "Today", actualHrs: Math.round(a.hours * 10) / 10 }),
+          crewField: field({ afterPhoto: a.photo, finishedAt: a.at }),
+          reviewsQueued: p.reviewsQueued + 1,
+        },
+        job.id,
+        { preset: "complete", text: homeText(job, "complete"), at: a.at, photo: a.photo },
+      );
   }
 }
 
 /** A short line for the queue list: what is waiting to sync. */
 export function describeAction(a: CrewAction): string {
   if (a.type === "pin") return `Tree ${a.n} marked`;
-  if (a.type === "tailgate") return "Tailgate check tap";
+  if (a.type === "tailgate" || a.type === "tailgateAll") return "Tailgate check";
+  if (a.type === "flag") return "Equipment flag";
+  if (a.type === "msg") return "Office message";
+  if (a.type === "homeMsg") return "Homeowner text";
   if (a.type === "hours") return "Geofence hours";
   if (a.type === "omw") return "On My Way text";
   if (a.type === "addon") return "Add-on request";

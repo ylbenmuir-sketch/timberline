@@ -523,11 +523,42 @@ export const INITIAL_JOBS: Job[] = [
     hours: 7,
     status: "onsite",
     onsiteBaseMin: 144,
+    sitePhoto: {
+      src: "/photos/pines.jpg",
+      marks: [
+        { n: 1, x: 72, y: 33, label: "Leaning pine" },
+        { n: 2, x: 90, y: 42, label: "Snapped-top pine" },
+      ],
+    },
     yard: [
       { n: 1, x: 150, y: 110, label: "Leaning Loblolly Pine", action: "remove", wood: "haul", line: "Remove leaning Loblolly Pine" },
       { n: 2, x: 330, y: 150, label: "Snapped-top Pine", action: "remove", wood: "leave", line: "Remove snapped-top Pine" },
       { n: 3, x: 398, y: 96, label: "Dogwood by the fence", action: "keep", wood: "leave" },
     ],
+  },
+  {
+    id: "WO-2279",
+    short: "Dead oak limb",
+    customer: cust("Earl Whitlock", "Earl", "1840 Morganton Rd", "865-555-0107"),
+    crew: "A",
+    week: "current",
+    day: 0,
+    title: "Remove dead Oak limb over porch",
+    propertyId: "p2",
+    pins: [
+      { id: "wl1", n: 1, x: 300, y: 170, title: "Dead Oak limb", species: "Water Oak · 14\" limb", note: "Dead lead over the front porch. Rope it down, nothing free-falls onto the roof.", kind: "oak" },
+    ],
+    scope: [{ pinN: 1, text: "Remove dead Oak limb over porch", detail: "Bucket from the street side · rig it down" }],
+    tasks: std("Haul", "None", "Chip"),
+    tasksDone: [],
+    equipment: ["bucket", "chipper"],
+    price: 650,
+    hours: 1.5,
+    status: "scheduled",
+    sitePhoto: {
+      src: "/photos/oak.jpg",
+      marks: [{ n: 1, x: 66, y: 24, label: "Dead oak limb" }],
+    },
   },
   {
     id: "WO-2287",

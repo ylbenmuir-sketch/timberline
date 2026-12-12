@@ -6,6 +6,7 @@ import { ESTIMATE_VISITS, INITIAL_BLOCKS, INITIAL_JOBS, LEADS, PAST_INVOICES, ST
 import { DEFAULT_ADDON_SETTINGS, type AddonSettings, type ChangeOrder } from "./addons";
 import type { CrewAction, CrewField } from "./crew";
 import { MISSED_CALL_TEMPLATE, type Feedback, type HubState } from "./hub";
+import { SEED_MSGS, SEED_SEEN, type CrewMsg, type EquipFlag, type HomeMsg } from "./messages";
 import { seedQuotes, type QuoteState } from "./quote";
 
 export interface ClientNote {
@@ -75,10 +76,18 @@ export interface Persist {
   addonSettings: AddonSettings;
   /** Add-ons crews have raised on jobs in progress, newest first. */
   changeOrders: ChangeOrder[];
-  counter: { wo: number; quote: number; note: number; storm: number; lead: number; co: number };
+  /** The crew ↔ office thread, oldest first. */
+  crewMsgs: CrewMsg[];
+  /** The highest office-thread message the foreman has seen. */
+  crewSeen: number;
+  /** Preset texts sent to each job's homeowner, keyed by work order. */
+  homeMsgs: Record<string, HomeMsg[]>;
+  /** Iron the crew flagged from the morning load-out, newest first. */
+  equipFlags: EquipFlag[];
+  counter: { wo: number; quote: number; note: number; storm: number; lead: number; co: number; msg: number; flag: number };
 }
 
-const KEY = "arborfleet:demo:v3";
+const KEY = "arborfleet:demo:v4";
 
 export const seedState = (): Persist => ({
   notes: {},
@@ -110,7 +119,11 @@ export const seedState = (): Persist => ({
   qbo: { lastSync: "today 6:00 AM", syncedIds: PAST_INVOICES.filter((p) => p.paid).map((p) => p.id) },
   addonSettings: DEFAULT_ADDON_SETTINGS,
   changeOrders: [],
-  counter: { wo: 2290, quote: 0, note: 0, storm: STORM_CALLS.length, lead: LEADS.length, co: 0 },
+  crewMsgs: SEED_MSGS,
+  crewSeen: SEED_SEEN,
+  homeMsgs: {},
+  equipFlags: [],
+  counter: { wo: 2290, quote: 0, note: 0, storm: STORM_CALLS.length, lead: LEADS.length, co: 0, msg: SEED_MSGS.length, flag: 0 },
 });
 
 /** What the server renders and the browser hydrates against: always the clean seed. */
