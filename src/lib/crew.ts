@@ -22,6 +22,12 @@ export interface CrewField {
   /** A downscaled data URL, or "sample" for the stand-in after photo. */
   afterPhoto?: string;
   finishedAt?: string;
+  /** When the truck crossed this job's geofence, for stops reached after the demo morning. */
+  arrivedAt?: string;
+  /** Progress photos added from the work order: downscaled data URLs or site photo paths. */
+  photos?: string[];
+  /** The foreman's closeout note for the office. */
+  note?: string;
 }
 
 export type CrewAction =
@@ -37,6 +43,12 @@ export type CrewAction =
   | { type: "homeMsg"; jobId: string; preset: Exclude<HomePresetKey, "omw" | "complete">; text: string; at: string }
   | { type: "hours"; jobId: string; add: number }
   | { type: "omw"; jobId: string; text: string; at?: string }
+  /** The truck crossed the geofence: the clock starts on its own. */
+  | { type: "arrive"; jobId: string; at: string; ts: number }
+  /** `Add job photo` on the work order. */
+  | { type: "photo"; jobId: string; photo: string }
+  /** The closeout note typed on Finish job. */
+  | { type: "note"; jobId: string; text: string }
   | { type: "finish"; jobId: string; hours: number; photo: string; at: string }
   /** `+ Add to Job`: extra work spotted on site, with a photo, the extra time and (when quoting is on) a price. */
   | { type: "addon"; jobId: string; desc: string; hours: number; photo: string; price?: number; at: string }
@@ -73,27 +85,38 @@ export interface CrewAlert {
 }
 
 const first = (s: string) => s.split(" · ")[0];
-const rest = (s: string, fallback: string) => s.split(" · ").slice(1).join(" · ") || fallback;
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+const stop = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`);
 
 function alertOf(t: HazardTag): CrewAlert {
-  if (t.key === "gate") return { key: t.key, label: t.label, detail: t.detail, level: t.level };
-  if (t.key === "power") return { key: t.key, label: t.label === "Service Drop" ? "Overhead service drop" : "Primary power overhead", detail: rest(t.detail, t.detail), level: t.level };
-  if (t.key === "septic") return { key: t.key, label: `Septic ${first(t.detail).toLowerCase()}`, detail: rest(t.detail, "Keep trucks off"), level: t.level };
-  if (t.key === "pool") return { key: t.key, label: "Pool / fence", detail: t.detail, level: t.level };
-  return { key: t.key, label: `Drop zone: ${first(t.detail).toLowerCase()}`, detail: rest(t.detail, "Chip truck parks here"), level: t.level };
+  if (t.key === "gate") {
+    const w = parseInt(t.label, 10) || 0;
+    return { key: t.key, label: `${w || "Narrow"}-inch gate`, detail: w >= 60 ? "Double gate. The spider lift fits." : "Mini skid only. No lift or truck.", level: t.level };
+  }
+  if (t.key === "power") return { key: t.key, label: t.label === "Service Drop" ? "Overhead service drop" : "Primary power overhead", detail: stop(cap(t.detail.replace(/^Overhead · /i, ""))), level: t.level };
+  if (t.key === "septic") return { key: t.key, label: `Septic ${first(t.detail).toLowerCase()}`, detail: "Keep trucks off the septic area.", level: t.level };
+  if (t.key === "pool") return { key: t.key, label: "Pool / fence", detail: stop(t.detail), level: t.level };
+  const where = first(t.detail);
+  return { key: t.key, label: /^(by|behind|at|in|on)\b/i.test(where) ? `Drop zone ${where.toLowerCase()}` : `${where} drop zone`, detail: "Park the chip truck here.", level: t.level };
 }
 
-/** The pinned strip at the top of a work order: this property's access and hazards. */
-export const crewAlerts = (job: Job): CrewAlert[] => (job.siteTags ?? siteTagsFor(job.customer.name, job.propertyId)).map(alertOf);
+const ALERT_ORDER: Record<string, number> = { power: 0, gate: 1, septic: 2, pool: 3, drop: 4 };
+
+/** This property's access and hazards, worst first: what the site-alert card counts and the tailgate briefing walks. */
+export const crewAlerts = (job: Job): CrewAlert[] =>
+  (job.siteTags ?? siteTagsFor(job.customer.name, job.propertyId)).map(alertOf).sort((a, b) => (ALERT_ORDER[a.key] ?? 9) - (ALERT_ORDER[b.key] ?? 9));
+
+/** One line for the alert card: `Overhead service drop at rear lot line`. */
+export const alertSummary = (a: CrewAlert) => (a.key === "power" && /^along /i.test(a.detail) ? `${a.label} ${a.detail.replace(/^along (the )?/i, "at ").replace(/\.$/, "")}` : a.label);
 
 const STANDING_CHECKS: CrewAlert[] = [
-  { key: "ppe", label: "PPE on", detail: "Helmets, chaps, eyes and ears", level: "info" },
-  { key: "zone", label: "Work zone coned", detail: "Nobody walks under the cut", level: "info" },
-  { key: "lines", label: "Looked up for lines", detail: "Every wire spotted and called out", level: "info" },
-  { key: "rescue", label: "Rescue kit at the truck", detail: "Second climber knows the plan", level: "info" },
+  { key: "ppe", label: "PPE on", detail: "Helmets, chaps, eyes and ears.", level: "info" },
+  { key: "zone", label: "Work zone coned", detail: "Nobody walks under the cut.", level: "info" },
+  { key: "lines", label: "Looked up for lines", detail: "Every wire spotted and called out.", level: "info" },
+  { key: "rescue", label: "Rescue kit at the truck", detail: "The second climber knows the plan.", level: "info" },
 ];
 
-/** Four taps, built from this job's own site alerts and topped up with the standing checks. */
+/** Four items, built from this job's own site alerts and topped up with the standing checks. */
 export const tailgateChecks = (job: Job): CrewAlert[] => [...crewAlerts(job), ...STANDING_CHECKS].slice(0, 4);
 
 // ── The work order ───────────────────────────────────────────
@@ -132,6 +155,37 @@ export const crewLoadOut = (jobs: Job[], crew: CrewId) => {
   const need = new Set(crewRoute(jobs, crew).flatMap((j) => j.equipment));
   return EQUIPMENT.filter((e) => need.has(e.id));
 };
+
+/** How each machine reads on the crew's loadout card. */
+export const CREW_EQUIP: Record<EquipId, { title: string; spec: string }> = {
+  bucket: { title: "Bucket truck", spec: "60 ft boom" },
+  spider: { title: "Spider lift", spec: "Tracked · fits a 60 in. gate" },
+  chipper: { title: "Chipper", spec: "18 in. capacity" },
+  skid: { title: "Mini skid steer", spec: "Tracked loader" },
+  grinder: { title: "Stump grinder", spec: "Self-propelled" },
+};
+
+/** `7h`, `1h 30m`: a budget in hours the way a foreman says it. */
+export function fmtH(hours: number) {
+  const m = Math.round(hours * 60);
+  return m % 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m / 60}h`;
+}
+/** `2h 24m` on the geofence clock. */
+export const fmtMin = (min: number) => (min < 60 ? `${Math.max(0, Math.floor(min))}m` : `${Math.floor(min / 60)}h ${Math.floor(min % 60)}m`);
+
+/** Sentence case for the field: `Remove 2 storm-damaged Pines` → `Remove 2 storm-damaged pines`. Acronyms stay put. */
+export const sentence = (s: string) => s.replace(/(?<=.)\b[A-Z][a-z]+\b/g, (w) => w.toLowerCase());
+
+/** `Remove · Haul all wood` under a tree on the work order. */
+export const pinLine = (p: YardPin) => `${p.action === "prune" ? "Prune" : "Remove"} · ${p.wood === "haul" ? "Haul all wood" : "Leave wood on site"}`;
+
+/** The job-wide finish spec: `Flush cut stumps · Chip brush`. */
+export function specLine(job: Job) {
+  const t = (k: string) => job.tasks.find((x) => x.key === k)?.action ?? "None";
+  const stump = t("stump") === "None" ? "" : `${t("stump")} stumps`;
+  const brush = t("brush") === "None" ? "" : `${t("brush")} brush`;
+  return [stump, brush].filter(Boolean).join(" · ");
+}
 
 /** The safe, job-scoped texts a foreman can send a homeowner. */
 export function homeText(job: Job, preset: "arrived" | "behind" | "complete") {
@@ -173,11 +227,10 @@ export function reduceCrew(p: Persist, a: CrewAction): Persist {
   switch (a.type) {
     case "pin":
       return { ...p, crewField: field({ pinsDone: f.pinsDone.includes(a.n) ? f.pinsDone.filter((n) => n !== a.n) : [...f.pinsDone, a.n] }) };
-    case "tailgate": {
-      const checks = f.checks.includes(a.key) ? f.checks.filter((k) => k !== a.key) : [...f.checks, a.key];
-      const cleared = checks.length >= a.items.length;
-      return { ...p, crewField: field({ checks, tailgateAt: cleared ? (f.tailgateAt ?? a.at) : undefined, tailgateItems: a.items }) };
-    }
+    case "tailgate":
+      // Reviewing an item only ticks it. The briefing is stamped by the explicit sign-off below.
+      if (f.tailgateAt) return p;
+      return { ...p, crewField: field({ checks: f.checks.includes(a.key) ? f.checks.filter((k) => k !== a.key) : [...f.checks, a.key], tailgateItems: a.items }) };
     case "tailgateAll":
       if (f.tailgateAt) return p;
       return { ...p, crewField: field({ checks: a.keys, tailgateAt: a.at, tailgateItems: a.items }) };
@@ -189,6 +242,13 @@ export function reduceCrew(p: Persist, a: CrewAction): Persist {
     case "omw":
       if (f.omw) return p;
       return withHomeMsg({ ...p, ...note(p, clientId, a.text, "text", `On My Way · ${crew}`), jobs: jobs(job.status === "scheduled" ? { status: "enroute" } : {}), crewField: field({ omw: a.text }) }, job.id, { preset: "omw", text: a.text.split(" Follow your job here")[0], at: a.at ?? ARRIVED });
+    case "arrive":
+      if (job.status !== "enroute") return p;
+      return { ...p, jobs: jobs({ status: "onsite", onsiteAt: a.ts }), crewField: field({ arrivedAt: a.at }) };
+    case "photo":
+      return { ...p, crewField: field({ photos: [...(f.photos ?? []), a.photo] }) };
+    case "note":
+      return { ...p, crewField: field({ note: a.text.trim() || undefined }) };
     case "addon":
       return submitAddon(p, a);
     case "addonSign":
@@ -198,7 +258,7 @@ export function reduceCrew(p: Persist, a: CrewAction): Persist {
       return withHomeMsg(
         {
           ...p,
-          ...note(p, clientId, `${crew} finished at ${a.at} · ${a.hours.toFixed(1)}h on site · after photo attached`, "note", "Job finished · field app"),
+          ...note(p, clientId, `${crew} finished at ${a.at} · ${a.hours.toFixed(1)}h on site · after photo attached${f.note ? ` · Crew note: ${f.note}` : ""}`, "note", "Job finished · field app"),
           jobs: jobs({ status: "complete", tasksDone: job.tasks.map((t) => t.key), completedOn: "Today", actualHrs: Math.round(a.hours * 10) / 10 }),
           crewField: field({ afterPhoto: a.photo, finishedAt: a.at }),
           reviewsQueued: p.reviewsQueued + 1,
@@ -218,6 +278,9 @@ export function describeAction(a: CrewAction): string {
   if (a.type === "homeMsg") return "Homeowner text";
   if (a.type === "hours") return "Geofence hours";
   if (a.type === "omw") return "On My Way text";
+  if (a.type === "arrive") return "Geofence arrival";
+  if (a.type === "photo") return "Job photo";
+  if (a.type === "note") return "Crew note";
   if (a.type === "addon") return "Add-on request";
   if (a.type === "addonSign") return "Add-on approval";
   return "After photo & finish";

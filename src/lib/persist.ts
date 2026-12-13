@@ -87,7 +87,7 @@ export interface Persist {
   counter: { wo: number; quote: number; note: number; storm: number; lead: number; co: number; msg: number; flag: number };
 }
 
-const KEY = "arborfleet:demo:v4";
+const KEY = "arborfleet:demo:v5";
 
 export const seedState = (): Persist => ({
   notes: {},
@@ -113,7 +113,8 @@ export const seedState = (): Persist => ({
   hub: {},
   feedback: [],
   missedCall: { on: true, template: MISSED_CALL_TEMPLATE },
-  crewField: {},
+  // The morning is already under way: Marcus has walked the first two site checks at Hollis.
+  crewField: { "WO-2286": { pinsDone: [], checks: ["power", "gate"] } },
   crewOnline: true,
   crewQueue: [],
   qbo: { lastSync: "today 6:00 AM", syncedIds: PAST_INVOICES.filter((p) => p.paid).map((p) => p.id) },

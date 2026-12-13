@@ -1,43 +1,44 @@
 "use client";
 
-import { useState } from "react";
-import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
-import { ArrowLeft, ClipboardList, House, MessageSquare, Trees, WifiOff } from "lucide-react";
-import { crewJob, crewRoute } from "@/lib/crew";
-import { CREWS, TODAY, type CrewId } from "@/lib/data";
+import { ClipboardList, House, MessageCircle, Truck, WifiOff } from "lucide-react";
+import { crewJob, crewRoute, omwText } from "@/lib/crew";
+import { CREWS, type CrewId, type Job } from "@/lib/data";
 import { useStore } from "@/lib/store";
+import { CrewEquipment } from "./CrewEquipment";
+import { CrewFinish } from "./CrewFinish";
 import { CrewHome } from "./CrewHome";
-import { CrewJob } from "./CrewJob";
+import { CrewJob, type JobSub } from "./CrewJob";
 import { CrewMessages, type Thread } from "./CrewMessages";
+import { CrewPreview } from "./CrewPreview";
+import { CrewRoute } from "./CrewRoute";
+import { CrewFrame, nowClock } from "./CrewUI";
 import { DrawnCheck, SPRING, cx } from "./ui";
 
-// The crew's phone: Home, Job, Messages. Everything is a big target for a gloved thumb, and
-// nothing here waits on a signal: with no bars each update is saved on the phone and pushed to
-// the office when it returns. Company financials never load into this view.
+// The crew's phone: Today, Job, Equipment, Messages. Everything is a big target for a gloved
+// thumb, and nothing here waits on a signal: with no bars each update is saved on the phone and
+// pushed to the office when it returns. Company financials never load into this view.
 
-type Tab = "home" | "job" | "messages";
+type Tab = "today" | "job" | "equipment" | "messages";
 const TABS: { key: Tab; label: string; icon: typeof House }[] = [
-  { key: "home", label: "Home", icon: House },
+  { key: "today", label: "Today", icon: House },
   { key: "job", label: "Job", icon: ClipboardList },
-  { key: "messages", label: "Messages", icon: MessageSquare },
+  { key: "equipment", label: "Equipment", icon: Truck },
+  { key: "messages", label: "Messages", icon: MessageCircle },
 ];
 
-/** Toasts float just above whatever is pinned to the bottom of the current tab, never over the site alerts. */
-const TOAST_AT: Record<Tab, string> = {
-  home: "bottom-[calc(80px+env(safe-area-inset-bottom))]",
-  job: "bottom-[calc(164px+env(safe-area-inset-bottom))]",
-  messages: "bottom-[calc(252px+env(safe-area-inset-bottom))]",
-};
+/** How long the demo truck takes to reach the next geofence after `On my way`. */
+const DRIVE_MS = 6500;
 
-function CrewToasts({ tab }: { tab: Tab }) {
+function CrewToasts() {
   const { toasts } = useStore();
   return (
-    <div className={cx("pointer-events-none absolute inset-x-3 z-[45] flex flex-col items-center gap-1.5", TOAST_AT[tab])} aria-live="polite">
+    <div className="pointer-events-none absolute inset-x-4 top-[calc(8px+env(safe-area-inset-top))] z-[60] flex flex-col items-center gap-1.5" aria-live="polite">
       <AnimatePresence initial={false}>
         {toasts.slice(-1).map((t) => (
-          <motion.p key={t.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={SPRING} className="num flex max-w-full items-center gap-2 rounded-lg bg-rail py-2 pl-2.5 pr-3.5 text-[13px] font-medium leading-snug text-white shadow-pop" data-testid="crew-toast">
-            {t.tone === "ok" ? <DrawnCheck className="!bg-mint !text-rail" /> : <WifiOff className="size-4 shrink-0 text-gold" />}
+          <motion.p key={t.id} initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0.15 } }} transition={SPRING} className="num flex max-w-full items-center gap-2 rounded-full bg-rail py-2 pl-2.5 pr-4 text-[13px] font-medium leading-snug text-white shadow-pop" data-testid="crew-toast">
+            {t.tone === "ok" ? <DrawnCheck className="!bg-lime !text-rail" /> : <WifiOff className="size-4 shrink-0 text-gold" />}
             <span className="min-w-0">{t.text}</span>
           </motion.p>
         ))}
@@ -47,103 +48,107 @@ function CrewToasts({ tab }: { tab: Tab }) {
 }
 
 export function CrewApp() {
-  const { crewView, crewOnline, crewQueue, crewUnread, setCrewOnline, toast } = useStore();
+  const { crewView, crewOnline, crewQueue, crewUnread, crewAct, toast } = useStore();
   const [crew, setCrew] = useState<CrewId>("A");
-  const [tab, setTab] = useState<Tab>("home");
+  const [tab, setTab] = useState<Tab>("today");
+  const [routing, setRouting] = useState(false);
   const [thread, setThread] = useState<Thread>("office");
   const [jobId, setJobId] = useState<string | null>(null);
-  const [sheet, setSheet] = useState(false);
-  // The phone frame: sheets and the photo viewer portal here so they cover the tab bar too.
+  const [sub, setSub] = useState<JobSub>("overview");
+  const [finishing, setFinishing] = useState(false);
+  // The phone frame: sheets and fullscreen viewers portal here so they cover the tab bar too.
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
 
   const route = crewRoute(crewView.jobs, crew);
-  const job = crewView.jobs.find((j) => j.id === jobId) ?? crewJob(crewView.jobs, crew);
+  const active = crewJob(crewView.jobs, crew);
+  const job = crewView.jobs.find((j) => j.id === jobId) ?? active;
   const stopN = job ? route.findIndex((j) => j.id === job.id) : -1;
+  const stop = stopN >= 0 ? `Stop ${stopN + 1} of ${route.length}` : undefined;
+  const onSite = route.find((j) => j.status === "onsite" || j.status === "enroute");
+  const nextUp = route.find((j) => j.status === "scheduled");
   const reading = tab === "messages" && thread === "office";
 
-  const openJob = (id: string) => {
+  // The drive to the next stop outlives the screen that started it.
+  const jobs = useRef(crewView.jobs);
+  const drives = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => { jobs.current = crewView.jobs; }, [crewView.jobs]);
+  useEffect(() => () => drives.current.forEach(clearTimeout), []);
+
+  const openJob = (id: string, at: JobSub = "overview") => {
     setJobId(id);
-    setSheet(false);
+    setSub(at);
+    setFinishing(false);
     setTab("job");
   };
   const switchCrew = (c: CrewId) => {
     setCrew(c);
     setJobId(null);
-    setSheet(false);
+    setFinishing(false);
+    setRouting(false);
   };
-  const signal = () => {
-    const on = !crewOnline;
-    const n = setCrewOnline(on);
-    if (on) toast(n ? `Synced ${n} field ${n === 1 ? "update" : "updates"} to office` : "Back online · nothing waiting to sync");
-    else toast("No signal · updates save on this phone", "info");
+  const arrive = (j: Job) => {
+    if (jobs.current.find((x) => x.id === j.id)?.status !== "enroute") return;
+    crewAct({ type: "arrive", jobId: j.id, at: nowClock(), ts: Date.now() });
+    toast(`Geofence crossed at ${j.customer.address} · clock started`);
+  };
+  const onMyWay = (j: Job) => {
+    crewAct({ type: "omw", jobId: j.id, text: omwText(j), at: nowClock() });
+    toast(crewOnline ? `Texted ${j.customer.first} · ${CREWS[j.crew].foreman.split(" ")[0]} is on the way` : "Saved offline · text sends when you have signal", crewOnline ? "ok" : "info");
+    drives.current.push(setTimeout(() => arrive(j), DRIVE_MS));
+  };
+  const select = (t: Tab) => {
+    if (t === "today" && tab === "today") setRouting(false);
+    if (t === "job" && tab !== "job") setFinishing(false);
+    setTab(t);
   };
 
   return (
     <MotionConfig reducedMotion="user">
       <div className="flex h-dvh flex-col bg-canvas">
-        <div className="shrink-0 border-b border-line bg-canvas max-sm:hidden">
-          <div className="mx-auto flex h-10 max-w-[1100px] items-center px-4">
-            <Link href="/" className="group inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] font-medium text-muted transition-colors hover:text-ink">
-              <ArrowLeft className="size-3.5 transition-transform duration-150 group-hover:-translate-x-0.5" />Back to Office
-            </Link>
-          </div>
-        </div>
+        <main className="flex min-h-0 flex-1 items-center justify-center sm:py-6">
+          <CrewFrame.Provider value={frame}>
+            <div className="relative flex h-full w-full max-w-[420px] flex-col overflow-hidden bg-canvas sm:max-h-[900px] sm:rounded-[32px] sm:border sm:border-line-strong sm:shadow-pop" data-testid="crew-app" ref={setFrame}>
+              <CrewToasts />
 
-        <main className="flex min-h-0 flex-1 justify-center sm:py-5">
-          <div className="relative flex w-full max-w-[420px] flex-col overflow-hidden bg-canvas sm:rounded-xl sm:border sm:border-line" data-testid="crew-app" ref={setFrame}>
-            <header className="shrink-0 bg-rail px-4 pb-3 pt-[calc(12px+env(safe-area-inset-top))] text-white" data-testid="crew-header">
-              <div className="flex items-center gap-3">
-                {/* The logo is the way back to the office during a demo; nothing else in the header leaves this view. */}
-                <Link href="/" aria-label="ArborFleet Crew · switch to the office view" data-testid="crew-logo" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg">
-                  <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/10 text-sage"><Trees className="size-4" /></span>
-                  <span className="min-w-0 leading-tight">
-                    <span className="block truncate text-sm font-semibold">ArborFleet Crew</span>
-                    <span className="num block truncate text-xs text-sage">Crew {crew} · {CREWS[crew].foreman.split(" ")[0]} · {TODAY.label}</span>
-                  </span>
-                </Link>
-                <button type="button" role="switch" aria-checked={crewOnline} aria-label={crewOnline ? "Online. Tap to simulate no signal." : "Offline. Tap to reconnect."} onClick={signal} data-testid="signal-toggle" className={cx("num flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[12px] font-semibold transition-colors", crewOnline ? "bg-white/10 text-sage hover:text-white" : "bg-gold text-rail")}>
-                  {crewOnline ? <span className="size-2 rounded-full bg-lime" /> : <WifiOff className="size-3.5" strokeWidth={2.5} />}
-                  {crewOnline ? "Online" : "Offline"}
-                </button>
+              <div className="flex min-h-0 flex-1 flex-col">
+                {tab === "today" && (routing ? <CrewRoute crew={crew} onBack={() => setRouting(false)} openJob={openJob} /> : <CrewHome crew={crew} setCrew={switchCrew} openJob={openJob} openRoute={() => setRouting(true)} openEquipment={() => setTab("equipment")} />)}
+                {tab === "job" &&
+                  (!job ? (
+                    <p className="px-5 pb-12 pt-[calc(64px+env(safe-area-inset-top))] text-center text-sm text-muted" data-testid="no-job">Nothing on the board for Crew {crew} today.</p>
+                  ) : finishing ? (
+                    <CrewFinish key={job.id} job={job} stop={stop} next={nextUp} onBack={() => setFinishing(false)} onSafety={() => { setFinishing(false); setSub("safety"); }} onWork={() => { setFinishing(false); setSub("work"); }} onNext={() => nextUp && openJob(nextUp.id)} onToday={() => { setFinishing(false); setJobId(null); setTab("today"); }} />
+                  ) : job.status === "scheduled" ? (
+                    <CrewPreview key={job.id} job={job} stop={stop} busy={onSite && onSite.id !== job.id ? onSite : undefined} onBack={() => setTab("today")} onMessage={() => { setThread("home"); setTab("messages"); }} onMyWay={() => onMyWay(job)} />
+                  ) : (
+                    <CrewJob key={job.id} job={job} stop={stop} sub={sub} setSub={setSub} onBack={() => setTab("today")} onFinish={() => setFinishing(true)} onOffice={() => { setThread("office"); setTab("messages"); }} onArrive={() => arrive(job)} />
+                  ))}
+                {tab === "equipment" && <CrewEquipment crew={crew} setCrew={switchCrew} />}
+                {tab === "messages" && <CrewMessages thread={thread} setThread={setThread} job={job} unread={crewUnread} onBack={() => setTab("today")} openJob={openJob} onFinish={() => { if (job) { setFinishing(true); setTab("job"); } }} />}
               </div>
+
               {!crewOnline && (
-                <p className="num mt-2.5 flex items-center gap-2 text-xs font-medium text-gold" role="status" data-testid="offline-status">
-                  <span className="size-1.5 shrink-0 rounded-full bg-gold" />
-                  Saved offline · {crewQueue.length} queued, will sync
+                <p className="num flex shrink-0 items-center justify-center gap-2 bg-warn-tint px-4 py-1.5 text-xs font-semibold text-amber-ink" role="status" data-testid="offline-status">
+                  <WifiOff className="size-3.5" />Saved offline · {crewQueue.length} queued, will sync
                 </p>
               )}
-            </header>
 
-            <CrewToasts tab={tab} />
-
-            <div className="flex min-h-0 flex-1 flex-col">
-              {tab === "home" && <CrewHome crew={crew} setCrew={switchCrew} openJob={openJob} online={crewOnline} frame={frame} />}
-              {tab === "job" &&
-                (job ? (
-                  <CrewJob key={job.id} job={job} stop={stopN >= 0 ? `Stop ${stopN + 1} of ${route.length}` : undefined} sheet={sheet} setSheet={setSheet} online={crewOnline} frame={frame} />
-                ) : (
-                  <p className="px-5 py-12 text-center text-sm text-muted">Nothing on the board for Crew {crew} today.</p>
-                ))}
-              {tab === "messages" && <CrewMessages thread={thread} setThread={setThread} job={job} online={crewOnline} unread={crewUnread} onFinish={() => { setTab("job"); setSheet(true); }} />}
+              <nav className="grid shrink-0 grid-cols-4 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Crew" data-testid="crew-nav">
+                {TABS.map((t) => {
+                  const on = t.key === tab;
+                  const badge = t.key === "messages" && crewUnread > 0 && !reading;
+                  return (
+                    <button key={t.key} type="button" aria-current={on ? "page" : undefined} data-crew-tab={t.key} onClick={() => select(t.key)} className={cx("flex h-[66px] flex-col items-center justify-center gap-1 text-[11px] transition-colors", on ? "font-bold text-rail" : "font-medium text-muted hover:text-ink")}>
+                      <span className={cx("relative grid h-8 w-14 place-items-center rounded-full transition-colors", on && "bg-lime")} data-testid={on ? "nav-pill" : undefined}>
+                        <t.icon className="size-[22px]" strokeWidth={on ? 2.25 : 1.9} />
+                        {badge && <span className="num absolute -top-1 right-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rail px-1 text-[10px] font-bold text-lime ring-2 ring-white" data-testid="unread-badge" aria-label={`${crewUnread} unread`}>{crewUnread}</span>}
+                      </span>
+                      {t.label}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
-
-            <nav className="grid shrink-0 grid-cols-3 border-t border-line bg-white pb-[env(safe-area-inset-bottom)]" aria-label="Crew" data-testid="crew-nav">
-              {TABS.map((t) => {
-                const on = t.key === tab;
-                const badge = t.key === "messages" && crewUnread > 0 && !reading;
-                return (
-                  <button key={t.key} type="button" aria-current={on ? "page" : undefined} data-crew-tab={t.key} onClick={() => { setSheet(false); setTab(t.key); }} className={cx("relative flex h-[68px] flex-col items-center justify-center gap-1 text-[12px] font-semibold transition-colors", on ? "text-forest" : "text-muted hover:text-ink")}>
-                    {on && <span className="absolute inset-x-6 top-0 h-[3px] rounded-b bg-forest" />}
-                    <span className="relative">
-                      <t.icon className="size-6" strokeWidth={on ? 2.4 : 2} />
-                      {badge && <span className="num absolute -right-3 -top-1.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rail px-1 text-[10px] font-bold text-lime ring-2 ring-white" data-testid="unread-badge" aria-label={`${crewUnread} unread`}>{crewUnread}</span>}
-                    </span>
-                    {t.label}
-                  </button>
-                );
-              })}
-            </nav>
-          </div>
+          </CrewFrame.Provider>
         </main>
       </div>
     </MotionConfig>

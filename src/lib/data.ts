@@ -174,6 +174,8 @@ export const COMPANY = {
   name: "Ridgeway Tree & Land",
   town: "Maryville, TN",
   owner: "Wade Ramsey",
+  /** The office line: what a homeowner sees on a text and what a foreman calls for dispatch. */
+  phone: "865-555-0100",
   ownerInitials: "WR",
   annualRevenue: 1_400_000,
 };
@@ -527,7 +529,7 @@ export const INITIAL_JOBS: Job[] = [
       src: "/photos/pines.jpg",
       marks: [
         { n: 1, x: 72, y: 33, label: "Leaning pine" },
-        { n: 2, x: 90, y: 42, label: "Snapped-top pine" },
+        { n: 2, x: 90, y: 42, label: "Snapped top" },
       ],
     },
     yard: [
@@ -941,7 +943,7 @@ export const RECENT_REVIEWS: { name: string; job: string; text: string; kind: Ph
 
 // ── Today + invoice history ───────────────────────────────────
 
-export const TODAY = { short: "Mon", date: "Dec 14", dayIndex: 0, label: "Mon · Dec 14", long: "Monday, Dec 14, 2026" };
+export const TODAY = { short: "Mon", date: "Dec 14", dayIndex: 0, label: "Mon · Dec 14", long: "Monday, Dec 14, 2026", full: "Monday, December 14" };
 export const WEATHER = { temp: 48, sky: "Partly cloudy", wind: 8 };
 export const WEEK_LABEL = "December 14 – 18, 2026";
 export const SCORE_WEEK = "Dec 7 – 11";
@@ -1190,7 +1192,7 @@ export const CLIENT_BOOK: Record<string, { name: string; address: string; phone:
  */
 const SITE_TAGS: Record<string, HazardTag[]> = {
   "Renee Whitaker": [gate(60), septic("Back right"), drop("Driveway apron")],
-  "Gary Hollis": [gate(48), power("Service", "Overhead · along the rear lot line"), septic("Left of drive"), drop("Front lawn")],
+  "Gary Hollis": [gate(48), power("Service", "Overhead · along the rear lot line"), septic("Left of driveway"), drop("Front lawn")],
   "Linda Pruitt": [gate(60), power("Service", "House corner, east side"), drop("Driveway apron")],
   "Emeka Okafor": [openYard("Long driveway")],
   "Rob Dunlap": [openYard("Crane pad in driveway")],

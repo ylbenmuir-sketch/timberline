@@ -3,12 +3,12 @@ import { CrewApp } from "@/components/CrewApp";
 
 export const metadata: Metadata = {
   title: "Crew · ArborFleet",
-  description: "The foreman's phone: today's route and load-out, the visual work order with the circled yard photo, and messages to the office and the homeowner. Works with no signal.",
+  description: "The foreman's phone: today's job and route, the visual work order with the circled yard photo, the morning loadout, and messages to dispatch and the homeowner. Works with no signal.",
 };
 
-// Full-bleed on iPhone: the pine header runs under the status bar and pads itself by the safe-area inset.
+// Full-bleed on iPhone: the white top bar runs under the status bar and pads itself by the safe-area inset.
 export const viewport: Viewport = {
-  themeColor: "#0C2B1E",
+  themeColor: "#FFFFFF",
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
